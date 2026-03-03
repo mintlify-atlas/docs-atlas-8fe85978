@@ -460,6 +460,42 @@ const { success } = await response.json();
   Export status is tracked on the project. Monitor `exportStatus` field in the project data to see progress ("exporting", "completed", "failed").
 </Info>
 
+## GitHub Connection Status
+
+<ParamField path="/api/github/status" type="GET">
+  Check GitHub OAuth connection status
+</ParamField>
+
+**Response:**
+
+<ResponseField name="connected" type="boolean" required>
+  Whether user has connected GitHub account
+</ResponseField>
+
+<ResponseField name="username" type="string">
+  GitHub username (only if connected)
+</ResponseField>
+
+<ResponseField name="error" type="string">
+  Error message if connection invalid
+</ResponseField>
+
+**Example:**
+
+```bash cURL
+curl https://polaris.example.com/api/github/status \
+  -H "Authorization: Bearer YOUR_JWT_TOKEN"
+```
+
+```javascript JavaScript
+const response = await fetch('/api/github/status', {
+  headers: {
+    'Authorization': `Bearer ${token}`
+  }
+});
+const { connected, username } = await response.json();
+```
+
 ## Usage Tracking
 
 All project operations (create, generate, import) automatically track usage via Autumn (Stripe):

@@ -49,13 +49,13 @@ You'll need to create accounts with the following services:
   <Accordion title="AI Providers - Code Intelligence" icon="sparkles">
     Choose one or both AI providers:
     
-    **Anthropic Claude** (Recommended)
-    - Sign up at [console.anthropic.com](https://console.anthropic.com)
-    - Uses Claude Sonnet 4 for superior code generation
+    **OpenRouter** (Recommended)
+    - Sign up at [openrouter.ai](https://openrouter.ai)
+    - Uses Moonshot AI Kimi K2.5 for superior code generation
     
-    **Google Gemini** (Free Alternative)
-    - Sign up at [ai.google.dev](https://ai.google.dev)
-    - Uses Gemini 2.0 Flash with generous free tier
+    **Cerebras** (Free Alternative)
+    - Sign up at [inference.cerebras.ai](https://inference.cerebras.ai)
+    - Uses GLM-4.7 with generous free tier and fast inference
   </Accordion>
 
   <Accordion title="Optional Services" icon="ellipsis">
@@ -107,8 +107,8 @@ You'll need to create accounts with the following services:
     TRIGGER_SECRET_KEY=your_trigger_secret_key
 
     # AI Providers (at least one required)
-    ANTHROPIC_API_KEY=sk-ant-xxx  # Claude Sonnet 4 (recommended)
-    GOOGLE_GENERATIVE_AI_API_KEY=xxx  # Gemini 2.0 Flash (free)
+    OPENROUTER_API_KEY=sk-or-xxx  # Moonshot AI Kimi K2.5 (recommended)
+    CEREBRAS_API_KEY=csk-xxx  # Cerebras GLM-4.7 (free)
 
     # Optional: Firecrawl
     FIRECRAWL_API_KEY=your_firecrawl_key

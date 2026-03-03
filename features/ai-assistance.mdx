@@ -26,23 +26,23 @@ Polaris supports multiple AI providers for maximum flexibility:
 <Accordion title="Supported AI Models">
   | Provider | Model | Use Case | Configuration |
   |----------|-------|----------|---------------|
-  | **Anthropic** | Claude Sonnet 4 | Primary coding assistant (recommended) | `ANTHROPIC_API_KEY` |
-  | **Google** | Gemini 2.0 Flash | Free alternative, fast responses | `GOOGLE_GENERATIVE_AI_API_KEY` |
-  | **Cerebras** | Cerebras Cloud SDK | High-performance inference | `@cerebras/cerebras_cloud_sdk` |
+  | **OpenRouter** | Moonshot AI Kimi K2.5 | Primary coding assistant (recommended) | `OPENROUTER_API_KEY` |
+  | **Cerebras** | Cerebras GLM-4.7 | Free fallback, fast inference | `CEREBRAS_API_KEY` |
 
   From `package.json`:
   ```json
   {
     "@ai-sdk/anthropic": "^3.0.28",
-    "@ai-sdk/google": "^3.0.1",
     "@cerebras/cerebras_cloud_sdk": "^1.64.1",
     "ai": "^6.0.6"
   }
   ```
+  
+  Note: `@ai-sdk/anthropic` is used as a client but configured to connect to OpenRouter's API endpoint.
 </Accordion>
 
 <Info>
-  **Claude Sonnet 4** is the preferred model for production use, offering the best balance of speed and code quality. **Gemini 2.0 Flash** provides a free alternative for development and testing.
+  **Moonshot AI Kimi K2.5** via OpenRouter is the preferred model for production use, offering excellent performance for code generation. **Cerebras GLM-4.7** provides a free, high-speed fallback.
 </Info>
 
 ## Inline Suggestions

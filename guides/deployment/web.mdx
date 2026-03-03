@@ -178,11 +178,11 @@ Add these environment variables in Vercel dashboard:
   
   <Accordion title="AI Providers (At least one required)" icon="sparkles">
     ```bash
-    # Claude (Recommended)
-    ANTHROPIC_API_KEY=sk-ant-xxx
+    # OpenRouter (Recommended)
+    OPENROUTER_API_KEY=sk-or-xxx
     
-    # Or Gemini (Free alternative)
-    GOOGLE_GENERATIVE_AI_API_KEY=xxx
+    # Or Cerebras (Free alternative)
+    CEREBRAS_API_KEY=csk-xxx
     ```
   </Accordion>
   
@@ -245,7 +245,7 @@ Add these environment variables in Vercel dashboard:
   - [ ] Application loads at production URL
   - [ ] Authentication works (Stack Auth)
   - [ ] Database queries succeed (Convex)
-  - [ ] AI features functional (Claude/Gemini)
+  - [ ] AI features functional (OpenRouter/Cerebras)
   - [ ] Background jobs process (Trigger.dev)
   - [ ] File operations work
   - [ ] Error tracking active (Sentry)
@@ -397,7 +397,7 @@ jobs:
   
   <Accordion title="API Rate Limits" icon="gauge">
     Monitor and implement rate limiting:
-    - AI API calls (Claude/Gemini)
+    - AI API calls (OpenRouter/Cerebras)
     - Convex function calls
     - Trigger.dev job invocations
   </Accordion>

@@ -47,14 +47,14 @@ You'll need to create accounts with these services:
 | [Stack Auth](https://stack-auth.com) | Authentication & user management | Yes | Yes |
 | [Convex](https://convex.dev) | Real-time database | Yes | Yes |
 | [Trigger.dev](https://trigger.dev) | Background jobs | Yes | Yes |
-| [Anthropic](https://anthropic.com) | Claude Sonnet 4 (preferred AI) | One of AI providers | No |
-| [Google AI](https://ai.google.dev) | Gemini 2.0 Flash (free AI) | One of AI providers | Yes |
+| [OpenRouter](https://openrouter.ai) | AI model routing (Kimi K2.5) | One of AI providers | No |
+| [Cerebras](https://inference.cerebras.ai) | Fast AI inference (GLM-4.7) | One of AI providers | Yes |
 | [Autumn](https://autumn.dev) | Subscription billing | Optional | Yes |
 | [Sentry](https://sentry.io) | Error tracking | Optional | Yes |
 | [Firecrawl](https://firecrawl.dev) | Web scraping for AI | Optional | Yes |
 
 <Note>
-You must configure **at least one AI provider** (Anthropic or Google AI). Claude Sonnet 4 is recommended for best results.
+You must configure **at least one AI provider** (OpenRouter or Cerebras). OpenRouter with Kimi K2.5 is recommended for best results.
 </Note>
 
 ## Installation methods
@@ -111,8 +111,8 @@ You must configure **at least one AI provider** (Anthropic or Google AI). Claude
         POLARIS_CONVEX_INTERNAL_KEY=random_string_you_generate
 
         # AI Provider - Choose at least one
-        ANTHROPIC_API_KEY=your_anthropic_key  # Claude Sonnet 4 (preferred)
-        GOOGLE_GENERATIVE_AI_API_KEY=your_google_key  # Gemini 2.0 Flash (free)
+        OPENROUTER_API_KEY=your_openrouter_key  # Moonshot AI Kimi K2.5 (preferred)
+        CEREBRAS_API_KEY=your_cerebras_key  # Cerebras GLM-4.7 (free fallback)
 
         # Autumn (optional - for billing)
         AUTUMN_SECRET_KEY=your_autumn_secret
@@ -311,27 +311,27 @@ node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 
 ### AI provider setup
 
-**Option 1: Anthropic (Claude Sonnet 4)** - Recommended
+**Option 1: OpenRouter (Moonshot AI Kimi K2.5)** - Recommended
 
-1. Sign up at [anthropic.com](https://anthropic.com)
-2. Create an API key in **Settings** → **API Keys**
+1. Sign up at [openrouter.ai](https://openrouter.ai)
+2. Create an API key in **Keys** section
 3. Add to `.env.local`:
 
 ```bash
-ANTHROPIC_API_KEY=sk-ant-...
+OPENROUTER_API_KEY=sk-or-...
 ```
 
-**Option 2: Google AI (Gemini 2.0 Flash)** - Free tier available
+**Option 2: Cerebras (GLM-4.7)** - Free tier available
 
-1. Get API key at [ai.google.dev](https://ai.google.dev)
+1. Get API key at [inference.cerebras.ai](https://inference.cerebras.ai)
 2. Add to `.env.local`:
 
 ```bash
-GOOGLE_GENERATIVE_AI_API_KEY=AIza...
+CEREBRAS_API_KEY=csk-...
 ```
 
 <Info>
-Polaris will use Anthropic if both keys are configured. Gemini is used as a fallback.
+Polaris will use OpenRouter (Kimi K2.5) as the primary model. Cerebras (GLM-4.7) is used as a fallback if OpenRouter is unavailable.
 </Info>
 
 ### Autumn billing setup (Optional)
@@ -472,12 +472,13 @@ All available npm scripts:
     4. Check browser console for detailed error messages
 
     ```bash
-    # Test Anthropic API:
-    curl -H "x-api-key: $ANTHROPIC_API_KEY" \
-      https://api.anthropic.com/v1/messages
+    # Test OpenRouter API:
+    curl -H "Authorization: Bearer $OPENROUTER_API_KEY" \
+      https://openrouter.ai/api/v1/models
 
-    # Test Google AI API:
-    curl "https://generativelanguage.googleapis.com/v1/models?key=$GOOGLE_GENERATIVE_AI_API_KEY"
+    # Test Cerebras API:
+    curl -H "Authorization: Bearer $CEREBRAS_API_KEY" \
+      https://api.cerebras.ai/v1/models
     ```
   </Accordion>
 

@@ -242,8 +242,8 @@ Both endpoints use these AI parameters:
 
 Both endpoints use the `generateWithFallback` function:
 
-1. **Primary**: Claude Sonnet 4 (via `ANTHROPIC_API_KEY`)
-2. **Fallback**: Gemini 2.0 Flash (via `GOOGLE_GENERATIVE_AI_API_KEY`)
+1. **Primary**: Moonshot AI Kimi K2.5 via OpenRouter (via `OPENROUTER_API_KEY`)
+2. **Fallback**: Cerebras GLM-4.7 (via `CEREBRAS_API_KEY`)
 
 If the primary provider fails, the system automatically retries with the fallback.
 
@@ -374,8 +374,8 @@ const quickEditKeymap = keymap.of([{
 
 Suggestions and quick edits use your configured AI provider's rate limits:
 
-- **Anthropic Claude**: 50 requests/min (Tier 1)
-- **Google Gemini**: 15 requests/min (free tier)
+- **OpenRouter (Kimi K2.5)**: Depends on your OpenRouter plan
+- **Cerebras (GLM-4.7)**: 30 requests/min (free tier)
 
 Consider implementing client-side throttling for heavy usage.
 
