@@ -1,0 +1,587 @@
+---
+title: GitHub Integration
+description: Import repositories from GitHub and export your projects back to GitHub with seamless authentication
+icon: github
+---
+
+## Overview
+
+Polaris IDE integrates with GitHub to import existing repositories and export your projects. This enables seamless collaboration and version control for your cloud IDE projects.
+
+<Note>
+  GitHub integration uses the GitHub OAuth flow and requires a connected GitHub account.
+</Note>
+
+## Features
+
+<CardGroup cols={2}>
+  <Card title="Import Repositories" icon="download">
+    Clone any public or private GitHub repository into Polaris IDE
+  </Card>
+  
+  <Card title="Export Projects" icon="upload">
+    Push your Polaris projects to new or existing GitHub repositories
+  </Card>
+  
+  <Card title="OAuth Authentication" icon="lock">
+    Secure authentication using GitHub OAuth with Stack Auth
+  </Card>
+  
+  <Card title="Auto-create Repos" icon="sparkles">
+    Automatically create repositories when exporting if they don't exist
+  </Card>
+</CardGroup>
+
+## Setup
+
+### Connect GitHub Account
+
+<Steps>
+  <Step title="Navigate to Account Settings">
+    Click your profile picture and select "Account Settings" or go to `/handler/account-settings`.
+  </Step>
+  
+  <Step title="Connect GitHub">
+    In the "Connected Accounts" section, click "Connect GitHub".
+  </Step>
+  
+  <Step title="Authorize Polaris">
+    You'll be redirected to GitHub to authorize Polaris IDE. Click "Authorize" to grant access.
+  </Step>
+  
+  <Step title="Confirmation">
+    Once authorized, you'll be redirected back to Polaris. Your GitHub account is now connected!
+  </Step>
+</Steps>
+
+### Required Permissions
+
+Polaris IDE requests the following GitHub scopes:
+
+- `repo` - Full control of private repositories
+- `read:user` - Read user profile information
+- `user:email` - Access user email addresses
+
+## Importing from GitHub
+
+Import existing GitHub repositories into Polaris IDE:
+
+### Using the Dashboard
+
+<Steps>
+  <Step title="Go to Projects Dashboard">
+    Navigate to the main dashboard at `/`.
+  </Step>
+  
+  <Step title="Click Import from GitHub">
+    Click the "Import from GitHub" button.
+  </Step>
+  
+  <Step title="Enter Repository URL">
+    Paste the full GitHub repository URL:
+    ```
+    https://github.com/owner/repository
+    ```
+  </Step>
+  
+  <Step title="Import">
+    Click "Import" and wait for the repository to be cloned. You'll see a progress indicator.
+  </Step>
+</Steps>
+
+### Using the API
+
+Import repositories programmatically using the GitHub import API:
+
+```typescript
+const response = await fetch('/api/github/import', {
+  method: 'POST',
+  headers: {
+    'Content-Type': 'application/json',
+  },
+  body: JSON.stringify({
+    repoUrl: 'https://github.com/owner/repository'
+  })
+});
+
+const result = await response.json();
+
+if (result.success) {
+  console.log('Project created:', result.projectId);
+} else {
+  console.error('Import failed:', result.error);
+}
+```
+
+### Import Implementation
+
+The import process follows these steps (`src/app/api/github/import/route.ts:68`):
+
+<Steps>
+  <Step title="Validate GitHub URL">
+    Parse and validate the repository URL to extract owner and repo name.
+  </Step>
+  
+  <Step title="Check Authentication">
+    Verify the user has a connected GitHub account with valid token.
+  </Step>
+  
+  <Step title="Check Project Limit">
+    Verify the user hasn't exceeded their project limit (uses Autumn billing).
+  </Step>
+  
+  <Step title="Create Project">
+    Create a new Convex project with the repository name.
+  </Step>
+  
+  <Step title="Fetch Repository Contents">
+    Use GitHub API to recursively fetch all files from the repository.
+  </Step>
+  
+  <Step title="Import Files">
+    Write each file to Convex using the internal file system API.
+  </Step>
+  
+  <Step title="Track Usage">
+    Increment the user's project count for billing purposes.
+  </Step>
+</Steps>
+
+### URL Parsing
+
+Supported GitHub URL formats:
+
+```typescript
+// HTTPS URLs
+https://github.com/owner/repo
+https://github.com/owner/repo.git
+
+// SSH URLs
+git@github.com:owner/repo.git
+
+// All formats are normalized to extract owner and repo
+```
+
+**Implementation:** `src/lib/github.ts` (parseGitHubUrl function)
+
+## Exporting to GitHub
+
+Push your Polaris projects to GitHub repositories:
+
+### Using the Project Menu
+
+<Steps>
+  <Step title="Open Project">
+    Open the project you want to export.
+  </Step>
+  
+  <Step title="Open Export Dialog">
+    Click the project menu (three dots) and select "Export to GitHub".
+  </Step>
+  
+  <Step title="Configure Export">
+    **Repository URL:**
+    ```
+    https://github.com/your-username/repository-name
+    ```
+    
+    **Options:**
+    - Create if not exists (auto-create repository)
+    - Private repository (default: true)
+    - Repository description (optional)
+    - Commit message (default: "Update from Polaris")
+  </Step>
+  
+  <Step title="Export">
+    Click "Export" and wait for the process to complete.
+  </Step>
+</Steps>
+
+### Using the API
+
+Export projects programmatically:
+
+```typescript
+const response = await fetch('/api/github/export', {
+  method: 'POST',
+  headers: {
+    'Content-Type': 'application/json',
+  },
+  body: JSON.stringify({
+    projectId: 'k1234567890abcdef',
+    repoUrl: 'https://github.com/your-username/my-project',
+    commitMessage: 'Update from Polaris IDE',
+    createIfNotExists: true,
+    isPrivate: true,
+    repoDescription: 'My awesome project'
+  })
+});
+
+const result = await response.json();
+
+if (result.success) {
+  console.log('Export successful!');
+} else {
+  console.error('Export failed:', result.error);
+}
+```
+
+### Export Implementation
+
+The export process (`src/app/api/github/export/route.ts:66`):
+
+<Steps>
+  <Step title="Validate Repository URL">
+    Parse the GitHub URL and validate format.
+  </Step>
+  
+  <Step title="Check Repository Existence">
+    Use GitHub API to check if the repository exists.
+  </Step>
+  
+  <Step title="Create Repository (Optional)">
+    If `createIfNotExists` is true and repo doesn't exist:
+    - Create the repository with specified settings
+    - Wait for GitHub to initialize the repo (2 second delay)
+  </Step>
+  
+  <Step title="Update Export Status">
+    Set project export status to "exporting" in Convex.
+  </Step>
+  
+  <Step title="Fetch All Project Files">
+    Retrieve all files from the Convex project.
+  </Step>
+  
+  <Step title="Push to GitHub">
+    Use GitHub Contents API to create/update files:
+    - Create or update each file
+    - Batch commits where possible
+    - Handle file deletions if needed
+  </Step>
+  
+  <Step title="Update Status">
+    Set export status to "completed" or "failed" based on result.
+  </Step>
+</Steps>
+
+### Auto-create Repository
+
+When exporting to a non-existent repository with `createIfNotExists: true`:
+
+```typescript
+const createResult = await createRepository(octokit, repo, {
+  private: isPrivate,
+  description: repoDescription,
+  autoInit: true,  // Creates with README.md
+});
+```
+
+**Implementation:** `src/lib/github.ts` (createRepository function)
+
+## GitHub API Integration
+
+Polaris uses the Octokit REST client for GitHub API operations:
+
+### Client Creation
+
+```typescript
+import { Octokit } from '@octokit/rest';
+
+export function createOctokit(token: string): Octokit {
+  return new Octokit({
+    auth: token,
+    userAgent: 'Polaris-IDE/1.0',
+  });
+}
+```
+
+### Token Storage
+
+GitHub OAuth tokens are stored securely in Stack Auth:
+
+```typescript
+// Get token for authenticated user
+const token = await getGithubToken(userId);
+
+if (!token) {
+  throw new Error('GitHub not connected');
+}
+
+const octokit = createOctokit(token);
+```
+
+### Token Validation
+
+Validate stored tokens before use:
+
+```typescript
+const validation = await validateGitHubToken(octokit);
+
+if (!validation.valid) {
+  // Token expired or revoked - prompt user to reconnect
+  console.error('Token invalid:', validation.error);
+}
+```
+
+**Implementation:** `src/lib/github.ts`
+
+## API Endpoints
+
+### POST /api/github/import
+
+Import a GitHub repository into Polaris IDE.
+
+**Request:**
+```json
+{
+  "repoUrl": "https://github.com/owner/repository"
+}
+```
+
+**Response (Success):**
+```json
+{
+  "success": true,
+  "projectId": "k1234567890abcdef"
+}
+```
+
+**Response (Error):**
+```json
+{
+  "error": "Invalid GitHub URL"
+}
+```
+
+**Status Codes:**
+- `200` - Import successful
+- `400` - Invalid request (bad URL)
+- `401` - Unauthenticated
+- `403` - GitHub not connected or project limit reached
+- `500` - Import failed
+
+**File:** `src/app/api/github/import/route.ts:17`
+
+### POST /api/github/export
+
+Export a Polaris project to GitHub.
+
+**Request:**
+```json
+{
+  "projectId": "k1234567890abcdef",
+  "repoUrl": "https://github.com/owner/repository",
+  "commitMessage": "Update from Polaris",
+  "createIfNotExists": true,
+  "isPrivate": true,
+  "repoDescription": "Project description"
+}
+```
+
+**Response (Success):**
+```json
+{
+  "success": true
+}
+```
+
+**Response (Error):**
+```json
+{
+  "error": "Repository does not exist"
+}
+```
+
+**Status Codes:**
+- `200` - Export successful
+- `400` - Invalid request
+- `401` - Unauthenticated
+- `403` - GitHub not connected
+- `404` - Repository not found (when createIfNotExists is false)
+- `500` - Export failed
+
+**File:** `src/app/api/github/export/route.ts:20`
+
+### GET /api/github/status
+
+Check GitHub connection status for the authenticated user.
+
+**Response (Connected):**
+```json
+{
+  "connected": true,
+  "username": "your-github-username"
+}
+```
+
+**Response (Not Connected):**
+```json
+{
+  "connected": false
+}
+```
+
+**File:** `src/app/api/github/status/route.ts:5`
+
+## Import Status Tracking
+
+Import operations update the project status in Convex:
+
+```typescript
+// Start import
+await convex.mutation(api.system.updateProjectImportStatus, {
+  projectId,
+  status: "importing",
+});
+
+// Complete import
+await convex.mutation(api.system.updateProjectImportStatus, {
+  projectId,
+  status: "completed",
+});
+
+// Handle errors
+await convex.mutation(api.system.updateProjectImportStatus, {
+  projectId,
+  status: "failed",
+});
+```
+
+**Status values:**
+- `importing` - Import in progress
+- `completed` - Import successful
+- `failed` - Import failed
+
+**Schema:** `convex/schema.ts:45`
+
+## Export Status Tracking
+
+Similar status tracking for exports:
+
+```typescript
+// Start export
+await convex.mutation(api.system.updateProjectExportStatus, {
+  projectId,
+  status: "exporting",
+  repoUrl,
+});
+
+// Complete export
+await convex.mutation(api.system.updateProjectExportStatus, {
+  projectId,
+  status: "completed",
+  repoUrl,
+});
+```
+
+**Status values:**
+- `exporting` - Export in progress
+- `completed` - Export successful
+- `failed` - Export failed
+- `cancelled` - Export cancelled by user
+
+**Schema:** `convex/schema.ts:52`
+
+## Rate Limiting
+
+GitHub API has rate limits:
+
+- **Authenticated requests:** 5,000 requests/hour
+- **Unauthenticated requests:** 60 requests/hour
+
+Polaris uses authenticated requests (via OAuth tokens) for higher limits.
+
+<Warning>
+  Large repositories with many files may consume significant API quota. The import process makes one API call per file/directory.
+</Warning>
+
+## Limitations
+
+<AccordionGroup>
+  <Accordion title="File Size Limits">
+    GitHub API limits file sizes:
+    - **Maximum file size:** 100 MB
+    - **Recommended maximum:** 10 MB
+    
+    Large files should be stored using Git LFS (not currently supported).
+  </Accordion>
+  
+  <Accordion title="Repository Size">
+    Very large repositories (1000+ files) may take several minutes to import. Consider importing only specific directories if possible.
+  </Accordion>
+  
+  <Accordion title="Binary Files">
+    Binary files are imported but may not be editable in the IDE. They are stored in Convex storage.
+  </Accordion>
+  
+  <Accordion title="Git History">
+    Import creates a new project with current files only. Git history is not preserved. Export creates new commits, it doesn't preserve original commit history.
+  </Accordion>
+</AccordionGroup>
+
+## Troubleshooting
+
+<AccordionGroup>
+  <Accordion title="GitHub Not Connected Error">
+    **Issue:** API returns "GitHub not connected"
+    
+    **Solution:**
+    1. Go to Account Settings
+    2. Check if GitHub is listed under Connected Accounts
+    3. If not, click "Connect GitHub" and authorize
+    4. If listed but still failing, disconnect and reconnect
+  </Accordion>
+  
+  <Accordion title="Token Expired Error">
+    **Issue:** Import/export fails with authentication error
+    
+    **Solution:**
+    GitHub OAuth tokens can expire or be revoked. Reconnect your GitHub account:
+    1. Go to Account Settings
+    2. Disconnect GitHub
+    3. Reconnect GitHub
+  </Accordion>
+  
+  <Accordion title="Repository Not Found">
+    **Issue:** Export fails with "repository not found"
+    
+    **Solution:**
+    - Ensure the repository URL is correct
+    - Check if the repository is private (requires proper access)
+    - Enable "Create if not exists" to auto-create the repository
+  </Accordion>
+  
+  <Accordion title="Project Limit Reached">
+    **Issue:** Import fails with "project limit reached"
+    
+    **Solution:**
+    Free tier users are limited to 10 projects. Upgrade to Pro for unlimited projects:
+    1. Go to Settings > Billing
+    2. Click "Upgrade to Pro"
+  </Accordion>
+</AccordionGroup>
+
+## Security Considerations
+
+<Note>
+  GitHub tokens are stored securely in Stack Auth and never exposed to the client. All GitHub API operations happen server-side.
+</Note>
+
+- OAuth tokens are encrypted at rest
+- Tokens have limited scopes (only what's necessary)
+- All API requests are authenticated
+- Rate limiting prevents abuse
+- Path validation prevents malicious file operations
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Stack Auth" icon="lock" href="/integrations/stack-auth">
+    Learn about authentication and account management
+  </Card>
+  
+  <Card title="Convex Database" icon="database" href="/integrations/convex">
+    Understand how project data is stored
+  </Card>
+</CardGroup>

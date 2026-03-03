@@ -1,0 +1,598 @@
+---
+title: Electron Desktop App
+description: Build and distribute Polaris IDE as a desktop application
+icon: desktop
+---
+
+## Overview
+
+Polaris IDE supports Electron for native desktop experiences on Windows, macOS, and Linux.
+
+<Note>
+  The Electron app bundles a local Next.js server for offline-capable editing with cloud sync.
+</Note>
+
+## Architecture
+
+The Electron app consists of:
+
+<CardGroup cols={2}>
+  <Card title="Main Process" icon="server">
+    Node.js backend handling:
+    - Window management
+    - File system operations
+    - IPC communication
+    - Auto-updates
+  </Card>
+  <Card title="Renderer Process" icon="browser">
+    Chromium frontend running:
+    - Next.js application
+    - React components
+    - CodeMirror editor
+  </Card>
+</CardGroup>
+
+## Development Setup
+
+### Prerequisites
+
+<Steps>
+  <Step title="Complete web setup">
+    Follow the [Setup Guide](/guides/setup) first - the Electron app requires a working Next.js application.
+  </Step>
+  
+  <Step title="Install Electron dependencies">
+    ```bash
+    npm install
+    ```
+    
+    Key dependencies:
+    - `electron` - Framework
+    - `electron-builder` - Packaging and distribution
+    - `electron-store` - Persistent storage
+    - `electron-updater` - Auto-update support
+    - `electron-log` - Logging
+  </Step>
+</Steps>
+
+### Running in Development
+
+```bash
+# Start Electron development mode
+npm run electron:dev
+```
+
+This command:
+1. Starts Next.js dev server on port 3000
+2. Compiles TypeScript in `electron/` directory
+3. Launches Electron pointing to localhost:3000
+
+<Tip>
+  The app will hot-reload when you make changes to frontend code, but requires restart for Electron main process changes.
+</Tip>
+
+## Project Structure
+
+```
+electron/
+├── main/
+│   ├── index.ts           # Main process entry point
+│   ├── window.ts          # Window creation and management
+│   ├── ipc-handlers.ts    # IPC communication handlers
+│   ├── auto-updater.ts    # Update logic
+│   └── menu.ts            # Application menu
+├── preload/
+│   └── index.ts           # Preload script (bridge)
+├── resources/
+│   ├── icons/             # App icons
+│   │   ├── icon.icns        # macOS
+│   │   ├── icon.ico         # Windows
+│   │   └── icon.png         # Linux
+│   └── installer/         # Installer assets
+└── tsconfig.json        # TypeScript config for Electron
+```
+
+## Building for Production
+
+### Build Configuration
+
+The build process is configured in `electron-builder.yml`:
+
+```yaml electron-builder.yml
+appId: com.polaris.ide
+productName: Polaris IDE
+copyright: Copyright © 2025 Polaris Team
+
+directories:
+  buildResources: electron/resources
+  output: dist-electron
+
+files:
+  - "!**/.git/**"
+  - "!src/**"
+  - "!tests/**"
+  - "!.next/cache/**"
+  - "dist-electron/main/**/*.js"
+  - "dist-electron/preload/**/*.js"
+  - ".next/standalone/**"
+  - ".next/static/**"
+  - "public/**"
+  - "package.json"
+
+extraResources:
+  - from: ".next/standalone"
+    to: "server"
+  - from: ".next/static"
+    to: "server/.next/static"
+  - from: "public"
+    to: "server/public"
+```
+
+### Build Commands
+
+<Tabs>
+  <Tab title="All Platforms">
+    ```bash
+    # Build for all platforms
+    npm run electron:build
+    ```
+    
+    This creates distributables for:
+    - Windows (NSIS installer)
+    - macOS (DMG)
+    - Linux (AppImage, deb, rpm)
+  </Tab>
+  
+  <Tab title="Windows Only">
+    ```bash
+    npm run electron:build:win
+    ```
+    
+    Creates:
+    - `Polaris IDE Setup.exe` - NSIS installer
+    - Portable version (optional)
+  </Tab>
+  
+  <Tab title="macOS Only">
+    ```bash
+    npm run electron:build:mac
+    ```
+    
+    Creates:
+    - `Polaris IDE.dmg` - Disk image
+    - `Polaris IDE.app` - Application bundle
+    
+    <Warning>
+      macOS builds require running on macOS with Xcode installed
+    </Warning>
+  </Tab>
+  
+  <Tab title="Linux Only">
+    ```bash
+    npm run electron:build:linux
+    ```
+    
+    Creates:
+    - `polaris-ide-x.x.x.AppImage`
+    - `polaris-ide_x.x.x_amd64.deb`
+    - `polaris-ide-x.x.x.rpm`
+  </Tab>
+</Tabs>
+
+### Build Process Details
+
+<Steps>
+  <Step title="Build Next.js for standalone">
+    ```bash
+    # Triggered by: npm run electron:build:next
+    cross-env BUILD_ELECTRON=true next build
+    ```
+    
+    This creates:
+    - `.next/standalone/` - Minimal Node.js server
+    - `.next/static/` - Static assets
+  </Step>
+  
+  <Step title="Compile TypeScript">
+    ```bash
+    # Triggered by: npm run electron:compile
+    tsc -p electron/tsconfig.json
+    ```
+    
+    Outputs to `dist-electron/`
+  </Step>
+  
+  <Step title="Package with electron-builder">
+    ```bash
+    electron-builder
+    ```
+    
+    Creates platform-specific installers in `dist-electron/`
+  </Step>
+</Steps>
+
+## Platform-Specific Configuration
+
+### Windows
+
+```yaml electron-builder.yml
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+  icon: electron/resources/icons/icon.ico
+  publisherName: Polaris Team
+
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: always
+  createStartMenuShortcut: true
+  perMachine: false
+```
+
+<AccordionGroup>
+  <Accordion title="Code Signing" icon="certificate">
+    For production releases, sign your Windows executable:
+    
+    1. Obtain a code signing certificate
+    2. Set environment variables:
+       ```bash
+       set WIN_CSC_LINK=path/to/certificate.pfx
+       set WIN_CSC_KEY_PASSWORD=your_password
+       ```
+    3. Build with signing:
+       ```bash
+       npm run electron:build:win
+       ```
+  </Accordion>
+  
+  <Accordion title="Installer Options" icon="gear">
+    Customize NSIS installer:
+    
+    ```yaml
+    nsis:
+      oneClick: false              # Allow custom install location
+      allowElevation: true         # Request admin privileges
+      perMachine: false            # Install per-user by default
+      allowToChangeInstallationDirectory: true
+      installerIcon: "icon.ico"
+      uninstallerIcon: "icon.ico"
+      createDesktopShortcut: always
+      createStartMenuShortcut: true
+      shortcutName: "Polaris IDE"
+    ```
+  </Accordion>
+</AccordionGroup>
+
+### macOS
+
+```yaml electron-builder.yml
+mac:
+  target:
+    - dmg
+    - zip
+  icon: electron/resources/icons/icon.icns
+  category: public.app-category.developer-tools
+  hardenedRuntime: true
+  gatekeeperAssess: false
+  entitlements: electron/resources/entitlements.mac.plist
+  entitlementsInherit: electron/resources/entitlements.mac.plist
+
+dmg:
+  sign: false
+  contents:
+    - x: 130
+      y: 220
+    - x: 410
+      y: 220
+      type: link
+      path: /Applications
+```
+
+<AccordionGroup>
+  <Accordion title="Code Signing & Notarization" icon="apple">
+    Required for distribution outside App Store:
+    
+    1. Join Apple Developer Program ($99/year)
+    2. Create certificates in Xcode
+    3. Set environment variables:
+       ```bash
+       export APPLE_ID=your@email.com
+       export APPLE_APP_SPECIFIC_PASSWORD=xxxx-xxxx-xxxx-xxxx
+       export APPLE_TEAM_ID=XXXXXXXXXX
+       ```
+    4. Build with signing:
+       ```bash
+       npm run electron:build:mac
+       ```
+    
+    electron-builder will automatically notarize the app.
+  </Accordion>
+  
+  <Accordion title="Entitlements" icon="key">
+    Create `electron/resources/entitlements.mac.plist`:
+    
+    ```xml
+    <?xml version="1.0" encoding="UTF-8"?>
+    <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+    <plist version="1.0">
+      <dict>
+        <key>com.apple.security.cs.allow-jit</key>
+        <true/>
+        <key>com.apple.security.cs.allow-unsigned-executable-memory</key>
+        <true/>
+        <key>com.apple.security.cs.allow-dyld-environment-variables</key>
+        <true/>
+      </dict>
+    </plist>
+    ```
+  </Accordion>
+</AccordionGroup>
+
+### Linux
+
+```yaml electron-builder.yml
+linux:
+  target:
+    - AppImage
+    - deb
+    - rpm
+  icon: electron/resources/icons/
+  category: Development
+  mimeTypes:
+    - x-scheme-handler/polaris
+  executableName: polaris-ide
+```
+
+<AccordionGroup>
+  <Accordion title="AppImage" icon="cube">
+    Universal Linux binary:
+    
+    - No installation required
+    - Runs on most distributions
+    - Includes all dependencies
+    
+    Usage:
+    ```bash
+    chmod +x polaris-ide-x.x.x.AppImage
+    ./polaris-ide-x.x.x.AppImage
+    ```
+  </Accordion>
+  
+  <Accordion title="Debian Package" icon="ubuntu">
+    For Debian/Ubuntu:
+    
+    ```bash
+    sudo dpkg -i polaris-ide_x.x.x_amd64.deb
+    ```
+  </Accordion>
+  
+  <Accordion title="RPM Package" icon="redhat">
+    For Fedora/RHEL/CentOS:
+    
+    ```bash
+    sudo rpm -i polaris-ide-x.x.x.rpm
+    ```
+  </Accordion>
+</AccordionGroup>
+
+## Auto-Updates
+
+### Configure Update Server
+
+```yaml electron-builder.yml
+publish:
+  provider: github
+  owner: Jackson57279
+  repo: polaris
+  releaseType: release
+```
+
+### Implement Update Logic
+
+```typescript electron/main/auto-updater.ts
+import { autoUpdater } from 'electron-updater';
+import log from 'electron-log';
+
+export function setupAutoUpdater(mainWindow: BrowserWindow) {
+  // Configure logging
+  autoUpdater.logger = log;
+  
+  // Check for updates on startup
+  autoUpdater.checkForUpdatesAndNotify();
+  
+  // Check every 4 hours
+  setInterval(() => {
+    autoUpdater.checkForUpdatesAndNotify();
+  }, 4 * 60 * 60 * 1000);
+  
+  // Events
+  autoUpdater.on('update-available', (info) => {
+    mainWindow.webContents.send('update-available', info);
+  });
+  
+  autoUpdater.on('update-downloaded', (info) => {
+    mainWindow.webContents.send('update-downloaded', info);
+  });
+}
+```
+
+### Handle Updates in Frontend
+
+```typescript src/app/layout.tsx
+import { useEffect } from 'react';
+import { toast } from 'sonner';
+
+function ElectronUpdater() {
+  useEffect(() => {
+    if (!window.electron) return;
+    
+    window.electron.on('update-available', () => {
+      toast.info('Update available', {
+        description: 'Downloading in background...'
+      });
+    });
+    
+    window.electron.on('update-downloaded', () => {
+      toast.success('Update ready', {
+        description: 'Restart to apply update',
+        action: {
+          label: 'Restart',
+          onClick: () => window.electron.restartApp()
+        }
+      });
+    });
+  }, []);
+  
+  return null;
+}
+```
+
+## Distribution
+
+### GitHub Releases
+
+<Steps>
+  <Step title="Create release">
+    ```bash
+    git tag v1.0.0
+    git push origin v1.0.0
+    ```
+  </Step>
+  
+  <Step title="Build artifacts">
+    ```bash
+    npm run electron:build
+    ```
+  </Step>
+  
+  <Step title="Upload to GitHub">
+    1. Go to GitHub Releases
+    2. Create new release for tag
+    3. Upload files from `dist-electron/`:
+       - `Polaris-IDE-Setup-x.x.x.exe`
+       - `Polaris-IDE-x.x.x.dmg`
+       - `polaris-ide-x.x.x.AppImage`
+       - `latest.yml` (for auto-updates)
+  </Step>
+</Steps>
+
+### Other Distribution Channels
+
+<CardGroup cols={2}>
+  <Card title="Microsoft Store" icon="windows">
+    Submit to Windows Store for wider reach
+  </Card>
+  <Card title="Mac App Store" icon="apple">
+    Distribute via Apple's App Store
+  </Card>
+  <Card title="Snap Store" icon="ubuntu">
+    Linux distribution via Snapcraft
+  </Card>
+  <Card title="Homebrew" icon="beer-mug">
+    macOS package manager for developers
+  </Card>
+</CardGroup>
+
+## Offline Support
+
+The Electron app can work offline:
+
+### Local Storage
+
+```typescript
+import Store from 'electron-store';
+
+const store = new Store({
+  name: 'polaris-data',
+  defaults: {
+    projects: [],
+    settings: {}
+  }
+});
+
+// Save project locally
+store.set('projects', projects);
+
+// Sync to Convex when online
+if (navigator.onLine) {
+  await syncToConvex(projects);
+}
+```
+
+### Offline Detection
+
+```typescript
+window.addEventListener('online', async () => {
+  toast.success('Back online - syncing changes...');
+  await syncLocalChanges();
+});
+
+window.addEventListener('offline', () => {
+  toast.warning('Working offline - changes will sync when reconnected');
+});
+```
+
+## Troubleshooting
+
+<AccordionGroup>
+  <Accordion title="Build fails on Windows" icon="windows">
+    **Issue**: electron-builder fails
+    
+    **Solutions**:
+    1. Install Windows Build Tools:
+       ```bash
+       npm install --global windows-build-tools
+       ```
+    2. Use Node.js 20.x (LTS)
+    3. Run as Administrator if permission errors
+  </Accordion>
+  
+  <Accordion title="macOS code signing errors" icon="apple">
+    **Issue**: Notarization fails
+    
+    **Solutions**:
+    1. Ensure valid Apple Developer account
+    2. Check certificate validity in Keychain
+    3. Verify app-specific password is correct
+    4. Check entitlements file exists
+  </Accordion>
+  
+  <Accordion title="Linux AppImage won't run" icon="linux">
+    **Issue**: Permission denied
+    
+    **Solution**:
+    ```bash
+    chmod +x polaris-ide-x.x.x.AppImage
+    ```
+  </Accordion>
+  
+  <Accordion title="Auto-update not working" icon="refresh">
+    **Issue**: Updates not detected
+    
+    **Solutions**:
+    1. Check `latest.yml` exists in release
+    2. Verify GitHub repository settings in `electron-builder.yml`
+    3. Ensure app is signed (required for auto-update)
+    4. Check console for update errors
+  </Accordion>
+</AccordionGroup>
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Web Deployment" icon="rocket" href="/guides/deployment/web">
+    Deploy web version to Vercel
+  </Card>
+  <Card title="Architecture" icon="diagram-project" href="/guides/architecture">
+    Understand the system design
+  </Card>
+  <Card title="Contributing" icon="code-pull-request" href="/guides/contributing">
+    Contribute to Polaris
+  </Card>
+  <Card title="Error Tracking" icon="bug" href="/guides/error-tracking">
+    Monitor desktop app errors
+  </Card>
+</CardGroup>

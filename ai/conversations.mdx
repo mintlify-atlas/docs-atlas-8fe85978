@@ -1,0 +1,342 @@
+---
+title: Conversations
+description: AI conversation system with streaming responses and tool calling
+---
+
+## Overview
+
+Polaris IDE's conversation system provides an intelligent AI assistant integrated directly into your IDE. The assistant can understand your code, execute tools to modify files, run commands, and provide contextual help through a real-time streaming interface.
+
+## Message history and storage
+
+Conversations are persisted in **Convex** database with the following structure:
+
+- **Conversations**: Each project has multiple conversations
+- **Messages**: Each conversation contains user and assistant messages
+- **Tool calls**: Messages can include tool executions (file operations, searches, etc.)
+- **Status tracking**: Messages track processing state (pending, processing, completed, failed)
+
+<Info>
+All conversations are **project-scoped**, meaning each project maintains its own conversation history.
+</Info>
+
+## Message flow
+
+<Steps>
+  <Step title="User sends message">
+    User types a message in the conversation panel and submits it.
+  </Step>
+  
+  <Step title="Message creation">
+    API creates both user message and empty assistant message with "processing" status.
+  </Step>
+  
+  <Step title="Background job trigger">
+    Trigger.dev task is launched to process the assistant's response asynchronously.
+  </Step>
+  
+  <Step title="Streaming response">
+    AI generates response with tool calls, streamed back in real-time with 100ms throttle.
+  </Step>
+  
+  <Step title="Message completion">
+    Once complete, message status updates to "completed" and final content is saved.
+  </Step>
+</Steps>
+
+## Streaming responses
+
+The conversation system uses **real-time streaming** to display AI responses as they're generated:
+
+### Streaming implementation
+
+```typescript
+// Stream throttling (100ms minimum between updates)
+const STREAM_THROTTLE_MS = 100
+let lastStreamUpdate = 0
+
+onTextChunk: async (chunk: string, fullText: string) => {
+  const now = Date.now()
+  if (now - lastStreamUpdate >= STREAM_THROTTLE_MS) {
+    lastStreamUpdate = now
+    await convex.mutation(api.system.streamMessageContent, {
+      internalKey,
+      messageId,
+      content: fullText,
+      isComplete: false
+    })
+  }
+}
+```
+
+<Note>
+Streaming updates are **throttled to 100ms intervals** to prevent database overload while maintaining smooth user experience.
+</Note>
+
+## Context management
+
+The AI assistant receives comprehensive context for each message:
+
+### System prompt
+
+The assistant is initialized with a detailed system prompt that explains:
+
+- Its identity as "Polaris, an AI coding assistant"
+- Available tools and their purposes
+- When to use each tool category
+- Best practices for code generation
+
+### Message context
+
+```typescript
+interface MessageContext {
+  messageId: string           // Current message being processed
+  conversationId: string      // Conversation this message belongs to
+  projectId: string           // Project scope
+  messages: Message[]         // Full conversation history
+}
+```
+
+<CodeGroup>
+```typescript Message format
+interface Message {
+  role: "user" | "assistant"
+  content: string
+  toolCalls?: ToolCall[]
+  toolResults?: ToolResult[]
+  status?: "pending" | "processing" | "completed" | "failed" | "cancelled"
+  triggerRunId?: string
+}
+```
+
+```typescript Tool call format
+interface ToolCall {
+  id: string
+  name: string
+  args: Record<string, unknown>
+}
+```
+
+```typescript Tool result format
+interface ToolResult {
+  toolCallId: string
+  result: unknown
+}
+```
+</CodeGroup>
+
+## Tool calling system
+
+The conversation AI has access to powerful tools for interacting with your project:
+
+### Available tool categories
+
+<CardGroup cols={2}>
+  <Card title="File management" icon="file">
+    Read, write, delete files, list directories, get project structure
+  </Card>
+  <Card title="LSP (Language Server)" icon="code">
+    Find symbols, get references, diagnostics, go to definition
+  </Card>
+  <Card title="Code search" icon="magnifying-glass">
+    Regex search, AST-aware search, find files by pattern
+  </Card>
+  <Card title="Context & relevance" icon="brain">
+    Find relevant files using import analysis and symbol matching
+  </Card>
+  <Card title="Terminal" icon="terminal">
+    Execute safe commands (npm, git, node, tsc, eslint, etc.)
+  </Card>
+</CardGroup>
+
+### Tool execution flow
+
+```typescript
+// Tools are created with project scope
+const fileTools = createFileTools(projectId, internalKey)
+const lspTools = createLSPTools(projectId, internalKey)
+const searchTools = createSearchTools(projectId, internalKey)
+const terminalTools = createTerminalTools(projectId, internalKey)
+const contextTools = createContextTools(projectId, internalKey)
+
+const tools = {
+  ...fileTools,
+  ...lspTools,
+  ...searchTools,
+  ...terminalTools,
+  ...contextTools
+}
+
+// AI SDK handles tool calling automatically
+const response = await streamTextWithToolsPreferCerebras({
+  system: SYSTEM_PROMPT,
+  messages: context.messages,
+  tools,
+  maxSteps: 10,
+  maxTokens: 2000
+})
+```
+
+## Trigger.dev background jobs integration
+
+Conversations use **Trigger.dev** for asynchronous message processing:
+
+### Why Trigger.dev?
+
+- **Long-running tasks** - AI responses can take several seconds
+- **Reliable execution** - Automatic retries and error handling
+- **Cancellation support** - Users can cancel in-progress messages
+- **Status tracking** - Monitor job progress in real-time
+
+### Background job lifecycle
+
+<Steps>
+  <Step title="Trigger task">
+    API triggers "process-message" task with message ID.
+  </Step>
+  
+  <Step title="Store run ID">
+    Trigger.dev run ID is saved to message for cancellation support.
+  </Step>
+  
+  <Step title="Process message">
+    Background task loads context, executes AI generation with tools.
+  </Step>
+  
+  <Step title="Stream updates">
+    Task streams content and tool calls back to database in real-time.
+  </Step>
+  
+  <Step title="Complete or fail">
+    Task updates final message status and content.
+  </Step>
+</Steps>
+
+<CodeGroup>
+```typescript Trigger task
+import { tasks } from "@trigger.dev/sdk/v3"
+
+const handle = await tasks.trigger("process-message", {
+  messageId: assistantMessageId
+})
+
+await convex.mutation(api.system.updateMessageTriggerRunId, {
+  internalKey,
+  messageId: assistantMessageId,
+  triggerRunId: handle.id
+})
+```
+
+```typescript Cancel message
+import { runs } from "@trigger.dev/sdk/v3"
+
+if (message?.triggerRunId) {
+  await runs.cancel(message.triggerRunId)
+}
+
+await convex.mutation(api.system.cancelMessage, {
+  internalKey,
+  messageId
+})
+```
+</CodeGroup>
+
+## Message status tracking
+
+Messages progress through these states:
+
+| Status | Description | User visible |
+|--------|-------------|-------------|
+| `pending` | Message created, waiting to be processed | Loading indicator |
+| `processing` | AI is generating response | Streaming text appears |
+| `completed` | Response fully generated | Full message visible |
+| `failed` | Error occurred during processing | Error message shown |
+| `cancelled` | User cancelled the message | Cancelled indicator |
+
+<Warning>
+**Concurrent message limit**: Only one message can be processed per project at a time. New messages return `409 Conflict` if a message is already processing.
+</Warning>
+
+## API implementation
+
+The messages endpoint is located at `/api/messages`:
+
+<CodeGroup>
+```typescript POST - Send message
+POST /api/messages
+
+{
+  "conversationId": "kg2h8...",
+  "message": "Add a new React component for the header"
+}
+
+// Response:
+{
+  "success": true,
+  "runId": "run_abc123",
+  "messageId": "kg2h9..."
+}
+```
+
+```typescript DELETE - Cancel message
+DELETE /api/messages
+
+{
+  "messageId": "kg2h9..."
+}
+
+// Response:
+{
+  "success": true
+}
+```
+
+```typescript Error - Already processing
+POST /api/messages
+
+// Response (409 Conflict):
+{
+  "error": "A message is already being processed",
+  "messageId": "kg2h8..."
+}
+```
+</CodeGroup>
+
+## Performance metrics
+
+The conversation system tracks performance metrics:
+
+```typescript
+const metricsStartTime = Date.now()
+let timeToFirstToken: number | null = null
+
+onTextChunk: async (chunk: string, fullText: string) => {
+  if (!firstChunkReceived) {
+    timeToFirstToken = Date.now() - metricsStartTime
+    console.log(`[Metrics] Time to first token: ${timeToFirstToken}ms`)
+  }
+}
+
+// Log final metrics
+const totalResponseTime = Date.now() - metricsStartTime
+console.log(`[Metrics] Total response time: ${totalResponseTime}ms`)
+```
+
+## Error handling
+
+The conversation system handles errors gracefully:
+
+- **Processing errors** - Message status set to "failed" with error message
+- **Conversation not found** - Returns 404 with clear error
+- **Unauthorized access** - Returns 403 for unauthenticated requests
+- **Internal errors** - Logged and returned as 500 with safe error message
+
+## Source code reference
+
+Implementation details:
+
+- API route: `src/app/api/messages/route.ts:20`
+- Background task: `trigger/tasks/process-message.ts:53`
+- System prompt: `trigger/tasks/process-message.ts:17`
+- Tool creation: `trigger/tasks/process-message.ts:70`
+- Streaming logic: `trigger/tasks/process-message.ts:91`

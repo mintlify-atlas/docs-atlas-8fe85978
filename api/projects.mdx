@@ -1,0 +1,481 @@
+---
+title: "Projects API"
+description: "Create, manage, and delete projects via the API"
+---
+
+## Overview
+
+The Projects API allows you to create, delete, and manage Polaris IDE projects programmatically. Projects are containers for files and conversations.
+
+## Create Project
+
+<ParamField path="/api/projects/create" type="POST">
+  Create a new empty project
+</ParamField>
+
+### Request Body
+
+<ParamField body="name" type="string" required>
+  The name of the project
+</ParamField>
+
+### Response
+
+<ResponseField name="projectId" type="string">
+  The unique ID of the created project
+</ResponseField>
+
+<ResponseField name="tracked" type="boolean">
+  Whether usage was successfully tracked in Autumn
+</ResponseField>
+
+<ResponseField name="currentUsage" type="number">
+  Current number of projects created
+</ResponseField>
+
+<ResponseField name="limit" type="number">
+  Maximum number of projects allowed (10 for free, unlimited for Pro)
+</ResponseField>
+
+### Example Request
+
+```bash cURL
+curl -X POST https://your-domain.com/api/projects/create \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer YOUR_JWT_TOKEN" \
+  -d '{"name": "My New Project"}'
+```
+
+```javascript JavaScript
+const response = await fetch('/api/projects/create', {
+  method: 'POST',
+  headers: {
+    'Content-Type': 'application/json',
+    'Authorization': `Bearer ${token}`
+  },
+  body: JSON.stringify({ 
+    name: 'My New Project' 
+  })
+});
+
+const data = await response.json();
+console.log(data.projectId);
+```
+
+### Example Response
+
+```json Success
+{
+  "projectId": "k17a8b9c0d1e2f3g4h5i6j7",
+  "tracked": true,
+  "currentUsage": 3,
+  "limit": 10
+}
+```
+
+```json Limit Reached
+{
+  "error": "Project limit reached. Please upgrade to Pro for unlimited projects.",
+  "currentUsage": 10,
+  "limit": 10,
+  "allowed": false
+}
+```
+
+### Error Codes
+
+- `400` - Missing or invalid project name
+- `401` - Unauthorized (missing/invalid token)
+- `403` - Project limit reached
+- `500` - Server error
+
+---
+
+## Delete Project
+
+<ParamField path="/api/projects/delete" type="DELETE">
+  Delete an existing project and all its files
+</ParamField>
+
+### Query Parameters
+
+<ParamField query="projectId" type="string" required>
+  The ID of the project to delete
+</ParamField>
+
+### Response
+
+<ResponseField name="success" type="boolean">
+  Always `true` on successful deletion
+</ResponseField>
+
+<ResponseField name="message" type="string">
+  Confirmation message
+</ResponseField>
+
+### Example Request
+
+```bash cURL
+curl -X DELETE "https://your-domain.com/api/projects/delete?projectId=k17a8b9c0d1e2f3g4h5i6j7" \
+  -H "Authorization: Bearer YOUR_JWT_TOKEN"
+```
+
+```javascript JavaScript
+const projectId = 'k17a8b9c0d1e2f3g4h5i6j7';
+
+const response = await fetch(`/api/projects/delete?projectId=${projectId}`, {
+  method: 'DELETE',
+  headers: {
+    'Authorization': `Bearer ${token}`
+  }
+});
+
+const data = await response.json();
+```
+
+### Example Response
+
+```json Success
+{
+  "success": true,
+  "message": "Project deleted and usage updated"
+}
+```
+
+### Error Codes
+
+- `400` - Missing project ID
+- `401` - Unauthorized
+- `500` - Server error
+
+<Warning>
+  Deleting a project is permanent and cannot be undone. All files and conversations will be deleted.
+</Warning>
+
+---
+
+## Generate Project
+
+<ParamField path="/api/projects/generate" type="POST">
+  Generate a project from an AI description using background jobs
+</ParamField>
+
+### Request Body
+
+<ParamField body="description" type="string" required>
+  Natural language description of the project to generate (minimum 10 characters)
+</ParamField>
+
+<ParamField body="projectName" type="string">
+  Optional custom name for the project. Defaults to "Generated Project {timestamp}"
+</ParamField>
+
+### Response
+
+<ResponseField name="success" type="boolean">
+  Always `true` on successful trigger
+</ResponseField>
+
+<ResponseField name="projectId" type="string">
+  The ID of the created project
+</ResponseField>
+
+<ResponseField name="runId" type="string">
+  The Trigger.dev background job run ID for tracking generation progress
+</ResponseField>
+
+### Example Request
+
+```bash cURL
+curl -X POST https://your-domain.com/api/projects/generate \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer YOUR_JWT_TOKEN" \
+  -d '{
+    "description": "A React todo app with local storage and dark mode",
+    "projectName": "Todo App"
+  }'
+```
+
+```javascript JavaScript
+const response = await fetch('/api/projects/generate', {
+  method: 'POST',
+  headers: {
+    'Content-Type': 'application/json',
+    'Authorization': `Bearer ${token}`
+  },
+  body: JSON.stringify({ 
+    description: 'A React todo app with local storage and dark mode',
+    projectName: 'Todo App'
+  })
+});
+
+const { projectId, runId } = await response.json();
+```
+
+### Example Response
+
+```json Success
+{
+  "success": true,
+  "projectId": "k17a8b9c0d1e2f3g4h5i6j7",
+  "runId": "run_1234567890abcdef"
+}
+```
+
+### Error Codes
+
+- `400` - Invalid description (too short)
+- `401` - Unauthorized
+- `403` - Project limit reached
+- `500` - Server error or billing configuration issue
+
+<Info>
+  Project generation runs asynchronously via Trigger.dev. Use the `runId` to track progress, or monitor the project's generation events in the UI.
+</Info>
+
+---
+
+## Check Project Limit
+
+<ParamField path="/api/projects/check-limit" type="POST">
+  Check if user can create more projects
+</ParamField>
+
+### Response
+
+<ResponseField name="allowed" type="boolean">
+  Whether the user can create more projects
+</ResponseField>
+
+<ResponseField name="currentUsage" type="number">
+  Current number of projects
+</ResponseField>
+
+<ResponseField name="limit" type="number">
+  Maximum allowed projects (10 for free tier)
+</ResponseField>
+
+<ResponseField name="fallback" type="boolean" optional>
+  If `true`, the check proceeded without Autumn validation (allows creation)
+</ResponseField>
+
+### Example Request
+
+```bash cURL
+curl -X POST https://your-domain.com/api/projects/check-limit \
+  -H "Authorization: Bearer YOUR_JWT_TOKEN"
+```
+
+```javascript JavaScript
+const response = await fetch('/api/projects/check-limit', {
+  method: 'POST',
+  headers: {
+    'Authorization': `Bearer ${token}`
+  }
+});
+
+const { allowed, currentUsage, limit } = await response.json();
+```
+
+### Example Response
+
+```json Allowed
+{
+  "allowed": true,
+  "currentUsage": 5,
+  "limit": 10
+}
+```
+
+```json Limit Reached
+{
+  "allowed": false,
+  "error": "Project limit reached. Please upgrade to Pro for unlimited projects.",
+  "currentUsage": 10,
+  "limit": 10
+}
+```
+
+---
+
+## Import from GitHub
+
+<ParamField path="/api/github/import" type="POST">
+  Import a GitHub repository as a new project
+</ParamField>
+
+### Request Body
+
+<ParamField body="repoUrl" type="string" required>
+  Full GitHub repository URL (e.g., `https://github.com/owner/repo`)
+</ParamField>
+
+### Response
+
+<ResponseField name="success" type="boolean">
+  Always `true` on successful import
+</ResponseField>
+
+<ResponseField name="projectId" type="string">
+  The ID of the created project
+</ResponseField>
+
+### Example Request
+
+```bash cURL
+curl -X POST https://your-domain.com/api/github/import \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer YOUR_JWT_TOKEN" \
+  -d '{"repoUrl": "https://github.com/vercel/next.js"}'
+```
+
+```javascript JavaScript
+const response = await fetch('/api/github/import', {
+  method: 'POST',
+  headers: {
+    'Content-Type': 'application/json',
+    'Authorization': `Bearer ${token}`
+  },
+  body: JSON.stringify({ 
+    repoUrl: 'https://github.com/vercel/next.js'
+  })
+});
+
+const { projectId } = await response.json();
+```
+
+### Example Response
+
+```json Success
+{
+  "success": true,
+  "projectId": "k17a8b9c0d1e2f3g4h5i6j7"
+}
+```
+
+### Error Codes
+
+- `400` - Invalid GitHub URL
+- `401` - Unauthorized
+- `403` - GitHub not connected or project limit reached
+- `500` - Import failed
+
+<Warning>
+  You must connect your GitHub account in Polaris IDE settings before using import/export features.
+</Warning>
+
+---
+
+## Export to GitHub
+
+<ParamField path="/api/github/export" type="POST">
+  Export a project to a GitHub repository
+</ParamField>
+
+### Request Body
+
+<ParamField body="projectId" type="string" required>
+  The ID of the project to export
+</ParamField>
+
+<ParamField body="repoUrl" type="string" required>
+  Target GitHub repository URL
+</ParamField>
+
+<ParamField body="commitMessage" type="string">
+  Commit message for the push. Defaults to "Update from Polaris"
+</ParamField>
+
+<ParamField body="createIfNotExists" type="boolean">
+  Create repository if it doesn't exist. Defaults to `false`
+</ParamField>
+
+<ParamField body="isPrivate" type="boolean">
+  Make new repository private (only used if creating). Defaults to `true`
+</ParamField>
+
+<ParamField body="repoDescription" type="string">
+  Description for new repository (only used if creating)
+</ParamField>
+
+### Response
+
+<ResponseField name="success" type="boolean">
+  Always `true` on successful export
+</ResponseField>
+
+### Example Request
+
+```bash cURL
+curl -X POST https://your-domain.com/api/github/export \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer YOUR_JWT_TOKEN" \
+  -d '{
+    "projectId": "k17a8b9c0d1e2f3g4h5i6j7",
+    "repoUrl": "https://github.com/myusername/my-project",
+    "commitMessage": "Export from Polaris IDE",
+    "createIfNotExists": true,
+    "isPrivate": true,
+    "repoDescription": "My awesome project from Polaris"
+  }'
+```
+
+```javascript JavaScript
+const response = await fetch('/api/github/export', {
+  method: 'POST',
+  headers: {
+    'Content-Type': 'application/json',
+    'Authorization': `Bearer ${token}`
+  },
+  body: JSON.stringify({ 
+    projectId: 'k17a8b9c0d1e2f3g4h5i6j7',
+    repoUrl: 'https://github.com/myusername/my-project',
+    commitMessage: 'Export from Polaris IDE',
+    createIfNotExists: true,
+    isPrivate: true,
+    repoDescription: 'My awesome project'
+  })
+});
+
+const { success } = await response.json();
+```
+
+### Example Response
+
+```json Success
+{
+  "success": true
+}
+```
+
+### Error Codes
+
+- `400` - Invalid GitHub URL or missing project ID
+- `401` - Unauthorized
+- `403` - GitHub not connected
+- `404` - Repository doesn't exist (when `createIfNotExists` is `false`)
+- `500` - Export failed or repository creation failed
+
+<Info>
+  Export status is tracked on the project. Monitor `exportStatus` field in the project data to see progress ("exporting", "completed", "failed").
+</Info>
+
+## Usage Tracking
+
+All project operations (create, generate, import) automatically track usage via Autumn (Stripe):
+
+- Creating a project: `+1` to usage count
+- Deleting a project: `-1` from usage count
+- Free tier: Limited to 10 projects
+- Pro tier: Unlimited projects
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Files API" icon="file" href="/api/files">
+    Manage files within projects
+  </Card>
+  <Card title="Messages API" icon="message" href="/api/messages">
+    Add AI conversations to projects
+  </Card>
+</CardGroup>

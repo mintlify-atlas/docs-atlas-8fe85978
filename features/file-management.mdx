@@ -1,0 +1,416 @@
+---
+title: File Management
+description: Organize your project with an intuitive file explorer and seamless file operations
+---
+
+## Overview
+
+Polaris IDE provides a powerful **file explorer** with real-time synchronization, drag-and-drop support, and efficient file operations backed by **Convex** database.
+
+<CardGroup cols={3}>
+  <Card title="Tree View" icon="folder-tree">
+    Hierarchical file and folder navigation
+  </Card>
+  <Card title="Real-Time Sync" icon="sync">
+    Changes appear instantly across all sessions
+  </Card>
+  <Card title="Cloud Storage" icon="cloud">
+    All files stored securely in Convex database
+  </Card>
+</CardGroup>
+
+## File Explorer Interface
+
+### Project Navigation
+
+The file explorer shows your project structure in a collapsible tree:
+
+```
+📁 MY PROJECT
+  📄 package.json
+  📁 src
+    📁 components
+      📄 Button.tsx
+      📄 Card.tsx
+    📁 lib
+      📄 utils.ts
+    📄 index.ts
+  📄 README.md
+```
+
+<Info>
+  Click the chevron (▶) next to the project name to expand/collapse the entire tree.
+</Info>
+
+### Quick Actions
+
+Hover over the project name to reveal quick action buttons:
+
+<CardGroup cols={3}>
+  <Card title="New File" icon="file-plus">
+    Create a new file at the root level
+  </Card>
+  <Card title="New Folder" icon="folder-plus">
+    Create a new folder at the root level
+  </Card>
+  <Card title="Collapse All" icon="chevron-up">
+    Collapse all expanded folders
+  </Card>
+</CardGroup>
+
+## Creating Files & Folders
+
+### Creating a New File
+
+<Steps>
+  <Step title="Open Create Input">
+    Click the **File+** icon or right-click in the explorer
+  </Step>
+  <Step title="Enter Filename">
+    Type the filename with extension (e.g., `app.tsx`)
+  </Step>
+  <Step title="Confirm">
+    Press **Enter** to create or **Esc** to cancel
+  </Step>
+</Steps>
+
+```typescript
+// From file-explorer/index.tsx
+const handleCreate = (name: string) => {
+  if (creating === "file") {
+    createFile({
+      projectId,
+      name,
+      content: "",
+      parentId: undefined,  // Root level
+    });
+  }
+};
+```
+
+### Creating a New Folder
+
+The process is identical to creating files:
+
+<Accordion title="Nested Creation">
+  To create files/folders inside a folder:
+  1. Hover over the parent folder
+  2. Click the **+** icon that appears
+  3. Choose **File** or **Folder** from the context menu
+  4. Enter the name and press Enter
+
+  ```typescript
+  createFolder({
+    projectId,
+    name: "components",
+    parentId: parentFolderId,  // Nested folder
+  });
+  ```
+</Accordion>
+
+## File Operations
+
+### Renaming Files
+
+<Steps>
+  <Step title="Enter Rename Mode">
+    Right-click file → **Rename** or press **F2**
+  </Step>
+  <Step title="Edit Name">
+    Type the new name (keep the file extension)
+  </Step>
+  <Step title="Save">
+    Press **Enter** to save or **Esc** to cancel
+  </Step>
+</Steps>
+
+```typescript
+// From use-files.ts
+const renameFile = useMutation(api.files.renameFile);
+
+renameFile({ 
+  id: fileId, 
+  name: "new-name.tsx" 
+});
+```
+
+### Deleting Files
+
+<Warning>
+  Deleting a folder will **recursively delete** all files and subfolders inside it. This action cannot be undone.
+</Warning>
+
+```typescript
+const deleteFile = useMutation(api.files.deleteFile);
+
+deleteFile({ id: fileId });
+```
+
+### Moving Files
+
+<Note>
+  Drag-and-drop file moving is planned for a future release. Currently, you can copy content and recreate files in new locations.
+</Note>
+
+## File Explorer Features
+
+### Lazy Loading
+
+Folders load their contents only when expanded:
+
+```typescript
+const useFolderContents = ({
+  projectId,
+  parentId,
+  enabled = true,  // Only fetch when folder is open
+}) => {
+  return useQuery(
+    api.files.getFolderContents,
+    enabled ? { projectId, parentId } : "skip",
+  );
+};
+```
+
+<Card title="Performance Optimization" icon="gauge">
+  Only visible folder contents are loaded from the database, keeping the UI fast even with hundreds of files.
+</Card>
+
+### File Icons
+
+Polaris uses **VSCode-style icons** to identify file types:
+
+| Icon | File Type | Extensions |
+|------|-----------|------------|
+| 📄 | Text file | `.txt`, `.md` |
+| ⚛️ | React | `.jsx`, `.tsx` |
+| 🟦 | TypeScript | `.ts`, `.tsx` |
+| 🟨 | JavaScript | `.js`, `.jsx` |
+| 🎨 | Styles | `.css`, `.scss` |
+| 📦 | Package | `package.json` |
+| 📋 | Config | `.json`, `.yaml` |
+
+### Collapsible Tree
+
+Every folder can be expanded or collapsed:
+
+```typescript
+// From file-explorer/tree.tsx
+const [isOpen, setIsOpen] = useState(true);
+
+<div onClick={() => setIsOpen(!isOpen)}>
+  <ChevronRightIcon className={isOpen && "rotate-90"} />
+  {item.name}
+</div>
+```
+
+<Tip>
+  Use the **Collapse All** button to quickly close all expanded folders and see your project structure at a glance.
+</Tip>
+
+## Database Schema
+
+Files are stored in Convex with the following structure:
+
+<Accordion title="Files Table Schema">
+  ```typescript
+  // From convex/schema.ts
+  files: defineTable({
+    projectId: v.id("projects"),
+    parentId: v.optional(v.id("files")),  // For nested files
+    name: v.string(),
+    type: v.union(v.literal("file"), v.literal("folder")),
+    content: v.optional(v.string()),      // Text files only
+    storageId: v.optional(v.id("_storage")), // Binary files
+    updatedAt: v.number(),
+  })
+    .index("by_project", ["projectId"])
+    .index("by_parent", ["parentId"])
+    .index("by_project_parent", ["projectId", "parentId"]);
+  ```
+
+  **Key Points:**
+  - `parentId` is `undefined` for root-level files
+  - Text files use `content` field
+  - Binary files (images, etc.) use `storageId`
+  - Indexes optimize queries for folder contents
+</Accordion>
+
+## File Types
+
+### Text Files
+
+Stored directly in the database as strings:
+
+```typescript
+{
+  name: "app.tsx",
+  type: "file",
+  content: "import React from 'react';\n\n...",
+  storageId: undefined,
+}
+```
+
+### Binary Files
+
+Stored in Convex file storage with a reference:
+
+```typescript
+{
+  name: "logo.png",
+  type: "file",
+  content: undefined,
+  storageId: "kg24jv8s9q2...",  // Reference to _storage
+}
+```
+
+<Info>
+  Binary files display a special preview with download options instead of opening in the editor.
+</Info>
+
+## Real-Time Updates
+
+All file operations sync instantly using Convex:
+
+<Steps>
+  <Step title="User Creates File">
+    Local optimistic update shows file immediately
+  </Step>
+  <Step title="Mutation Sent">
+    Convex mutation processes on the server
+  </Step>
+  <Step title="Broadcast Update">
+    All connected clients receive the new file
+  </Step>
+  <Step title="UI Updates">
+    File appears in all open sessions
+  </Step>
+</Steps>
+
+```typescript
+// Convex automatically syncs changes
+const rootFiles = useFolderContents({
+  projectId,
+  enabled: isOpen,
+});
+
+// When another user creates a file, rootFiles updates automatically
+```
+
+## Auto-Save
+
+File content is automatically saved as you type:
+
+<Card title="Debounced Saves" icon="floppy-disk">
+  - **1.5 seconds** after you stop typing
+  - Prevents excessive database writes
+  - Ensures you never lose work
+</Card>
+
+```typescript
+const DEBOUNCE_MS = 1500;
+
+onChange={(content: string) => {
+  if (timeoutRef.current) {
+    clearTimeout(timeoutRef.current);
+  }
+
+  timeoutRef.current = setTimeout(() => {
+    updateFile({ id: activeFile._id, content });
+  }, DEBOUNCE_MS);
+}}
+```
+
+<Tip>
+  The editor saves automatically - you don't need to manually save files!
+</Tip>
+
+## File Path Resolution
+
+Polaris maintains full file paths for nested files:
+
+```typescript
+// Build path by traversing parent chain
+const buildPath = (fileId: string): string => {
+  const pathSegments: string[] = [];
+  let currentId = fileId;
+
+  while (currentId) {
+    const file = fileMap.get(currentId);
+    if (!file) break;
+    pathSegments.unshift(file.name);
+    currentId = file.parentId;
+  }
+
+  return pathSegments.join("/");
+};
+
+// Example result: "src/components/Button.tsx"
+```
+
+## Loading States
+
+The file explorer shows loading indicators:
+
+```typescript
+{rootFiles === undefined && <LoadingRow level={0} />}
+{rootFiles?.map((item) => (
+  <Tree key={item._id} item={item} />
+))}
+```
+
+<Accordion title="Loading Row Component">
+  ```typescript
+  // From file-explorer/loading-row.tsx
+  export const LoadingRow = ({ level }: { level: number }) => (
+    <div 
+      className="flex items-center gap-2 px-2 py-1"
+      style={{ paddingLeft: `${level * 16}px` }}
+    >
+      <Spinner className="size-3" />
+      <span className="text-muted-foreground">Loading...</span>
+    </div>
+  );
+  ```
+</Accordion>
+
+## Context Menus
+
+Right-click files and folders for quick actions:
+
+- **New File** - Create file in current folder
+- **New Folder** - Create subfolder
+- **Rename** - Change file/folder name
+- **Delete** - Remove file/folder
+- **Copy Path** - Copy full file path
+
+<Note>
+  Context menu implementation uses native browser context menu API for optimal performance.
+</Note>
+
+## Best Practices
+
+<CardGroup cols={2}>
+  <Card title="Organize by Feature" icon="sitemap">
+    Group related files in feature-based folders (e.g., `components/`, `hooks/`, `lib/`)
+  </Card>
+  <Card title="Use Clear Names" icon="tag">
+    Name files descriptively (e.g., `UserProfile.tsx` not `up.tsx`)
+  </Card>
+  <Card title="Keep It Shallow" icon="layer-group">
+    Avoid deeply nested folder structures (3-4 levels max)
+  </Card>
+  <Card title="Clean Up Regularly" icon="broom">
+    Delete unused files to keep projects organized
+  </Card>
+</CardGroup>
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Code Editor" icon="code" href="/features/code-editor">
+    Learn how to edit files in the code editor
+  </Card>
+  <Card title="WebContainer Execution" icon="terminal" href="/features/webcontainer-execution">
+    Run your code in the browser-based terminal
+  </Card>
+</CardGroup>

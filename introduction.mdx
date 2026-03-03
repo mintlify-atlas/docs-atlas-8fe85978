@@ -1,0 +1,160 @@
+---
+title: Introduction
+description: Welcome to Polaris IDE - the AI-first code editor designed to understand your entire codebase
+---
+
+## What is Polaris IDE?
+
+Polaris is a cloud-based IDE inspired by Cursor AI, featuring real-time collaborative code editing, AI-powered suggestions, and in-browser code execution. Built with modern web technologies, Polaris brings the power of AI directly into your development workflow.
+
+<CardGroup cols={2}>
+  <Card title="Quick start" icon="rocket" href="/quickstart">
+    Get up and running with Polaris in under 5 minutes
+  </Card>
+  <Card title="Installation" icon="download" href="/installation">
+    Install Polaris for web or desktop
+  </Card>
+  <Card title="Features" icon="sparkles" href="#key-features">
+    Explore AI-powered editing capabilities
+  </Card>
+  <Card title="API Reference" icon="code" href="/api/overview">
+    Integrate Polaris into your workflow
+  </Card>
+</CardGroup>
+
+## Key features
+
+Polaris combines the best of modern code editors with cutting-edge AI capabilities:
+
+### AI-powered code editing
+
+- **Real-time suggestions**: AI-powered ghost text appears as you type, predicting your next edit based on project context
+- **Quick Edit (Cmd+K)**: Select code and describe changes in natural language - AI refactors instantly
+- **Conversation-based assistant**: Chat with AI about your codebase, debug issues, and get architectural guidance
+- **Context-aware completions**: Understands your entire project structure for intelligent autocomplete
+
+### Advanced editor features
+
+- **Multi-language support**: Syntax highlighting for JavaScript, TypeScript, CSS, HTML, JSON, Markdown, and Python
+- **CodeMirror 6**: Professional-grade editor with line numbers, code folding, and minimap overview
+- **Multi-cursor editing**: Edit multiple locations simultaneously
+- **VSCode-style file icons**: Familiar file explorer with drag-and-drop support
+- **Tab-based navigation**: Manage multiple open files with preview and pinned tabs
+
+### Real-time collaboration
+
+- **Convex-powered sync**: Instant updates across all connected clients
+- **Optimistic UI**: Changes appear immediately with background synchronization
+- **Auto-save**: Debounced auto-save (1500ms) ensures you never lose work
+
+### Code execution & preview
+
+- **WebContainer integration**: Run Node.js directly in your browser
+- **Terminal access**: xterm.js-powered terminal for command execution
+- **Live preview**: See your changes in real-time
+
+### Project management
+
+- **GitHub integration**: Import and export projects directly from/to GitHub
+- **File system operations**: Create, rename, delete files and folders with full hierarchy support
+- **Project limits**: Free tier includes 10 projects, Pro tier offers unlimited projects
+
+## Technology stack
+
+Polaris is built on a modern, production-ready stack:
+
+| Category | Technologies |
+|----------|-------------|
+| **Frontend** | Next.js 16, React 19, TypeScript, Tailwind CSS 4 |
+| **Editor** | CodeMirror 6, Custom Extensions, One Dark Theme |
+| **Backend** | Convex (Real-time DB), Trigger.dev (Background Jobs) |
+| **AI** | Claude Sonnet 4 (Anthropic), Gemini 2.0 Flash (Google) |
+| **Auth** | Stack Auth (with GitHub OAuth) |
+| **Execution** | WebContainer API, xterm.js |
+| **UI** | shadcn/ui, Radix UI |
+| **Billing** | Autumn (Stripe integration) |
+| **Monitoring** | Sentry (Error tracking & LLM monitoring) |
+
+<Info>
+Polaris uses **Stack Auth** for authentication (migrated from Clerk) and **Autumn** for subscription management.
+</Info>
+
+## Use cases
+
+Polaris IDE is perfect for:
+
+**Learning & education**
+- Teach programming with AI-assisted explanations
+- Build interactive coding tutorials
+- Provide instant feedback on student code
+
+**Rapid prototyping**
+- Spin up new projects in seconds
+- Test ideas with in-browser execution
+- Share prototypes via URL
+
+**Code reviews & collaboration**
+- Review pull requests with AI assistance
+- Pair programming with real-time sync
+- Get architectural feedback from AI
+
+**Full-stack development**
+- Build complete web applications
+- Test frontend and backend together
+- Debug with AI-powered insights
+
+## Project structure
+
+Understanding the codebase organization:
+
+```
+polaris/
+├── src/
+│   ├── app/                    # Next.js App Router
+│   │   ├── api/               # API routes (AI, GitHub, billing)
+│   │   └── projects/          # Project pages
+│   ├── components/            # Shared components
+│   │   ├── ui/               # shadcn/ui components
+│   │   └── ai-elements/      # AI conversation components
+│   ├── features/
+│   │   ├── auth/             # Stack Auth integration
+│   │   ├── conversations/    # AI chat system
+│   │   ├── editor/           # CodeMirror setup
+│   │   │   └── extensions/   # Custom extensions
+│   │   ├── preview/          # WebContainer execution
+│   │   └── projects/         # Project management
+│   └── lib/                  # Utilities & integrations
+├── convex/                    # Real-time database
+│   ├── schema.ts             # Database schema
+│   ├── projects.ts           # Project operations
+│   ├── files.ts              # File system operations
+│   └── conversations.ts      # Chat operations
+└── electron/                  # Desktop app code
+```
+
+<Note>
+The codebase uses **feature-based architecture** where each feature directory contains its own components, hooks, and business logic.
+</Note>
+
+## Subscription tiers
+
+| Tier | Projects | Price | Status |
+|------|----------|-------|--------|
+| Free | 10 | $0/mo | `free` |
+| Pro Monthly | Unlimited | $29/mo | `active`/`trialing` |
+| Pro Yearly | Unlimited | $290/yr | `active`/`trialing` |
+
+<Warning>
+Project limits are enforced at the database level. Free users attempting to create an 11th project will receive an error.
+</Warning>
+
+## Next steps
+
+<CardGroup cols={2}>
+  <Card title="Get started" icon="play" href="/quickstart">
+    Follow the quickstart guide to create your first project
+  </Card>
+  <Card title="Install locally" icon="terminal" href="/installation">
+    Set up Polaris for local development
+  </Card>
+</CardGroup>

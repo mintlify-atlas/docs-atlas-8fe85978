@@ -1,0 +1,394 @@
+---
+title: Installation
+description: Download and install Polaris IDE desktop app on Windows, macOS, or Linux
+icon: download
+---
+
+## Download
+
+Download the latest version of Polaris IDE for your operating system:
+
+<CardGroup cols={3}>
+  <Card title="Windows" icon="windows">
+    **Polaris-IDE-Setup-x64.exe**
+    
+    NSIS installer for Windows 10+
+  </Card>
+  
+  <Card title="macOS" icon="apple">
+    **Polaris-IDE.dmg**
+    
+    Universal binary for Intel & Apple Silicon
+  </Card>
+  
+  <Card title="Linux" icon="linux">
+    **Polaris-IDE.AppImage**
+    
+    Portable app for all distributions
+  </Card>
+</CardGroup>
+
+<Note>
+  Desktop releases are published on GitHub. Check the [releases page](https://github.com/Jackson57279/polaris/releases) for the latest version.
+</Note>
+
+## Windows Installation
+
+<Steps>
+  <Step title="Download the Installer">
+    Download `Polaris-IDE-Setup-x64.exe` from the releases page.
+  </Step>
+  
+  <Step title="Run the Installer">
+    Double-click the installer file. Windows SmartScreen may show a warning for unrecognized apps - click "More info" then "Run anyway".
+  </Step>
+  
+  <Step title="Choose Installation Options">
+    The installer allows you to:
+    - Choose installation directory
+    - Create desktop shortcut (enabled by default)
+    - Add to Start Menu (enabled by default)
+    - Install for current user or all users
+  </Step>
+  
+  <Step title="Complete Installation">
+    Click "Install" and wait for the process to complete. The app will launch automatically when finished.
+  </Step>
+</Steps>
+
+### Windows Configuration
+
+The installer is configured in `electron-builder.yml:29`:
+
+```yaml
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+  icon: electron/resources/icons/icon.ico
+  publisherName: Polaris Team
+
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: always
+  createStartMenuShortcut: true
+  perMachine: false
+```
+
+## macOS Installation
+
+<Steps>
+  <Step title="Download the DMG">
+    Download `Polaris-IDE.dmg` from the releases page.
+  </Step>
+  
+  <Step title="Open the DMG">
+    Double-click the DMG file to mount it. A window will open showing the Polaris IDE app.
+  </Step>
+  
+  <Step title="Install the App">
+    Drag the Polaris IDE icon to the Applications folder.
+  </Step>
+  
+  <Step title="Launch the App">
+    Open the Applications folder and double-click Polaris IDE.
+    
+    **First launch:** macOS may show a warning about an app from an unidentified developer. Go to System Preferences > Security & Privacy and click "Open Anyway".
+  </Step>
+</Steps>
+
+<Warning>
+  Apple requires apps to be notarized for distribution. Until the app is notarized, you'll need to manually approve it in System Preferences.
+</Warning>
+
+## Linux Installation
+
+### AppImage (Recommended)
+
+<Steps>
+  <Step title="Download AppImage">
+    Download `Polaris-IDE.AppImage` from the releases page.
+  </Step>
+  
+  <Step title="Make it Executable">
+    ```bash
+    chmod +x Polaris-IDE.AppImage
+    ```
+  </Step>
+  
+  <Step title="Run the App">
+    ```bash
+    ./Polaris-IDE.AppImage
+    ```
+    
+    Or double-click the file in your file manager.
+  </Step>
+</Steps>
+
+### Debian/Ubuntu (.deb)
+
+```bash
+sudo dpkg -i polaris-ide_0.1.0_amd64.deb
+```
+
+If dependencies are missing:
+
+```bash
+sudo apt-get install -f
+```
+
+### Fedora/RHEL (.rpm)
+
+```bash
+sudo rpm -i polaris-ide-0.1.0.x86_64.rpm
+```
+
+Or using dnf:
+
+```bash
+sudo dnf install polaris-ide-0.1.0.x86_64.rpm
+```
+
+### Linux Configuration
+
+Linux builds are configured in `electron-builder.yml:44`:
+
+```yaml
+linux:
+  target:
+    - AppImage
+    - deb
+    - rpm
+  icon: electron/resources/icons/
+  category: Development
+  mimeTypes:
+    - x-scheme-handler/polaris
+  executableName: polaris-ide
+```
+
+## Building from Source
+
+You can build the desktop app from source if you prefer:
+
+<Tabs>
+  <Tab title="Prerequisites">
+    **Required:**
+    - Node.js 20.09 or higher
+    - npm or pnpm
+    - Git
+    
+    **Platform-specific:**
+    - **Windows:** Visual Studio Build Tools
+    - **macOS:** Xcode Command Line Tools
+    - **Linux:** `build-essential`, `libx11-dev`, `libxkbfile-dev`
+  </Tab>
+  
+  <Tab title="Clone & Install">
+    ```bash
+    # Clone the repository
+    git clone https://github.com/Jackson57279/polaris.git
+    cd polaris
+    
+    # Install dependencies
+    npm install
+    ```
+  </Tab>
+  
+  <Tab title="Configure Environment">
+    Create a `.env.local` file with required environment variables:
+    
+    ```bash
+    cp .env.example .env.local
+    ```
+    
+    Edit `.env.local` and add your API keys:
+    
+    ```env
+    # Stack Auth
+    NEXT_PUBLIC_STACK_PROJECT_ID=
+    NEXT_PUBLIC_STACK_PUBLISHABLE_CLIENT_KEY=
+    STACK_SECRET_SERVER_KEY=
+    
+    # Convex
+    NEXT_PUBLIC_CONVEX_URL=
+    POLARIS_CONVEX_INTERNAL_KEY=
+    
+    # AI Provider (choose one)
+    ANTHROPIC_API_KEY=
+    GOOGLE_GENERATIVE_AI_API_KEY=
+    ```
+  </Tab>
+  
+  <Tab title="Build">
+    **Development build:**
+    ```bash
+    npm run electron:dev
+    ```
+    
+    **Production build (all platforms):**
+    ```bash
+    npm run electron:build
+    ```
+    
+    **Platform-specific builds:**
+    ```bash
+    # Windows
+    npm run electron:build:win
+    
+    # Linux
+    npm run electron:build:linux
+    
+    # Package without installer (faster for testing)
+    npm run electron:pack
+    ```
+  </Tab>
+</Tabs>
+
+### Build Scripts
+
+The build process is defined in `package.json:17`:
+
+```json
+{
+  "scripts": {
+    "electron:dev": "concurrently \"npm run electron:dev:next\" \"npm run electron:dev:electron\"",
+    "electron:dev:next": "cross-env NODE_ENV=development next dev",
+    "electron:dev:electron": "wait-on http://localhost:3000 && npm run electron:compile && cross-env NODE_ENV=development electron .",
+    "electron:build": "npm run electron:build:next && npm run electron:build:app",
+    "electron:build:next": "cross-env BUILD_ELECTRON=true next build",
+    "electron:build:app": "npm run electron:compile && electron-builder",
+    "electron:compile": "tsc -p electron/tsconfig.json"
+  }
+}
+```
+
+### Build Configuration
+
+The desktop app uses `electron-builder` for packaging. Configuration is in `electron-builder.yml:1`:
+
+<CodeGroup>
+  ```yaml App Metadata
+  appId: com.polaris.ide
+  productName: Polaris IDE
+  copyright: Copyright © 2025 Polaris Team
+  ```
+  
+  ```yaml Build Settings
+  directories:
+    buildResources: electron/resources
+    output: dist-electron
+  
+  files:
+    - "dist-electron/main/**/*.js"
+    - "dist-electron/preload/**/*.js"
+    - ".next/standalone/**"
+    - ".next/static/**"
+    - "public/**"
+    - "package.json"
+  ```
+  
+  ```yaml Publishing
+  publish:
+    provider: github
+    owner: Jackson57279
+    repo: polaris
+  ```
+</CodeGroup>
+
+## Updating the App
+
+The desktop app includes automatic update functionality:
+
+<AccordionGroup>
+  <Accordion title="Automatic Updates (Production)">
+    When a new version is available, you'll see a notification in the app. Click "Download Update" to install the latest version.
+    
+    **Update behavior:**
+    - Checks for updates on startup (after 3 seconds)
+    - Downloads updates in the background
+    - Prompts to restart and install when ready
+    - Falls back to manual download if auto-update fails
+    
+    **File:** `electron/main/auto-updater.ts:80`
+  </Accordion>
+  
+  <Accordion title="Manual Updates">
+    If auto-update fails, download the latest installer from GitHub releases and run it. Your settings and projects will be preserved.
+  </Accordion>
+  
+  <Accordion title="Development Mode">
+    Auto-update is disabled in development mode (`npm run electron:dev`). Always use production builds for testing updates.
+  </Accordion>
+</AccordionGroup>
+
+## Troubleshooting
+
+<AccordionGroup>
+  <Accordion title="Windows: SmartScreen Warning">
+    **Issue:** Windows blocks the installer with "Windows protected your PC"
+    
+    **Solution:**
+    1. Click "More info"
+    2. Click "Run anyway"
+    
+    This happens because the app is not yet code-signed. Once signed, the warning will disappear.
+  </Accordion>
+  
+  <Accordion title="macOS: Unidentified Developer">
+    **Issue:** macOS blocks the app with "cannot be opened because it is from an unidentified developer"
+    
+    **Solution:**
+    1. Open System Preferences > Security & Privacy
+    2. Click the lock to make changes
+    3. Click "Open Anyway" next to the Polaris IDE message
+    
+    Or use this command:
+    ```bash
+    xattr -cr /Applications/Polaris\ IDE.app
+    ```
+  </Accordion>
+  
+  <Accordion title="Linux: Missing Dependencies">
+    **Issue:** App fails to launch with library errors
+    
+    **Solution (Ubuntu/Debian):**
+    ```bash
+    sudo apt-get install libgtk-3-0 libnotify4 libnss3 libxss1 libxtst6 xdg-utils libatspi2.0-0 libdrm2 libgbm1 libxcb-dri3-0
+    ```
+    
+    **Solution (Fedora):**
+    ```bash
+    sudo dnf install gtk3 libnotify nss libXScrnSaver libXtst xdg-utils at-spi2-core libdrm mesa-libgbm
+    ```
+  </Accordion>
+  
+  <Accordion title="Build Errors">
+    **Issue:** Build fails with TypeScript or compilation errors
+    
+    **Solution:**
+    ```bash
+    # Clean build artifacts
+    rm -rf node_modules .next dist-electron
+    
+    # Reinstall dependencies
+    npm install
+    
+    # Rebuild
+    npm run electron:build
+    ```
+  </Accordion>
+</AccordionGroup>
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Desktop Features" icon="star" href="/desktop/features">
+    Explore desktop-specific features
+  </Card>
+  
+  <Card title="Getting Started" icon="rocket" href="/quickstart">
+    Start building your first project
+  </Card>
+</CardGroup>

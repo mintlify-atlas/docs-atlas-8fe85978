@@ -1,0 +1,569 @@
+---
+title: Installation
+description: Complete installation guide for Polaris IDE - web and desktop versions
+---
+
+## Overview
+
+Polaris IDE can be run in two ways:
+1. **Cloud version**: Use Polaris directly in your browser at [polaris.dev](https://polaris.dev)
+2. **Self-hosted**: Clone and run locally for development or customization
+
+This guide covers self-hosted installation.
+
+## Prerequisites
+
+Before you begin, ensure you have:
+
+<CardGroup cols={2}>
+  <Card title="Node.js" icon="node">
+    Version 20.09 or higher
+  </Card>
+  <Card title="Package manager" icon="box">
+    npm, pnpm, or yarn
+  </Card>
+  <Card title="Git" icon="git-alt">
+    For cloning the repository
+  </Card>
+  <Card title="API accounts" icon="key">
+    Stack Auth, Convex, AI providers
+  </Card>
+</CardGroup>
+
+<Info>
+Check your Node.js version:
+```bash
+node --version
+# Should output v20.09.0 or higher
+```
+</Info>
+
+## Required accounts
+
+You'll need to create accounts with these services:
+
+| Service | Purpose | Required | Free Tier |
+|---------|---------|----------|------------|
+| [Stack Auth](https://stack-auth.com) | Authentication & user management | Yes | Yes |
+| [Convex](https://convex.dev) | Real-time database | Yes | Yes |
+| [Trigger.dev](https://trigger.dev) | Background jobs | Yes | Yes |
+| [Anthropic](https://anthropic.com) | Claude Sonnet 4 (preferred AI) | One of AI providers | No |
+| [Google AI](https://ai.google.dev) | Gemini 2.0 Flash (free AI) | One of AI providers | Yes |
+| [Autumn](https://autumn.dev) | Subscription billing | Optional | Yes |
+| [Sentry](https://sentry.io) | Error tracking | Optional | Yes |
+| [Firecrawl](https://firecrawl.dev) | Web scraping for AI | Optional | Yes |
+
+<Note>
+You must configure **at least one AI provider** (Anthropic or Google AI). Claude Sonnet 4 is recommended for best results.
+</Note>
+
+## Installation methods
+
+<Tabs>
+  <Tab title="Web version">
+    ### Install for web development
+
+    <Steps>
+      <Step title="Clone the repository">
+        ```bash
+        git clone https://github.com/code-with-antonio/polaris.git
+        cd polaris
+        ```
+      </Step>
+
+      <Step title="Install dependencies">
+        <CodeGroup>
+        ```bash npm
+        npm install
+        ```
+
+        ```bash pnpm
+        pnpm install
+        ```
+
+        ```bash yarn
+        yarn install
+        ```
+        </CodeGroup>
+
+        <Info>
+        Installation takes 2-5 minutes depending on your internet connection.
+        </Info>
+      </Step>
+
+      <Step title="Set up environment variables">
+        Create a `.env.local` file in the root directory:
+
+        ```bash
+        cp .env.example .env.local
+        ```
+
+        Edit `.env.local` with your API keys:
+
+        ```bash .env.local
+        # Stack Auth (required)
+        NEXT_PUBLIC_STACK_PUBLISHABLE_KEY=your_stack_publishable_key
+        STACK_SECRET_KEY=your_stack_secret_key
+
+        # Convex (required)
+        NEXT_PUBLIC_CONVEX_URL=your_convex_url
+        CONVEX_DEPLOYMENT=your_deployment_name
+        POLARIS_CONVEX_INTERNAL_KEY=random_string_you_generate
+
+        # AI Provider - Choose at least one
+        ANTHROPIC_API_KEY=your_anthropic_key  # Claude Sonnet 4 (preferred)
+        GOOGLE_GENERATIVE_AI_API_KEY=your_google_key  # Gemini 2.0 Flash (free)
+
+        # Autumn (optional - for billing)
+        AUTUMN_SECRET_KEY=your_autumn_secret
+        AUTUMN_API_URL=https://api.autumn.dev
+        NEXT_PUBLIC_AUTUMN_PRO_MONTHLY_PRODUCT_ID=your_monthly_product_id
+        NEXT_PUBLIC_AUTUMN_PRO_YEARLY_PRODUCT_ID=your_yearly_product_id
+
+        # Sentry (optional - for error tracking)
+        SENTRY_DSN=your_sentry_dsn
+
+        # Firecrawl (optional - for web scraping)
+        FIRECRAWL_API_KEY=your_firecrawl_key
+        ```
+
+        <Warning>
+        **Generate a random string for `POLARIS_CONVEX_INTERNAL_KEY`**:
+        ```bash
+        node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+        ```
+        This key secures internal API calls between Inngest and Convex.
+        </Warning>
+      </Step>
+
+      <Step title="Start Convex development server">
+        In one terminal window:
+        ```bash
+        npx convex dev
+        ```
+
+        Expected output:
+        ```bash
+        ✔ Convex functions ready! (convex/)
+        └─ https://your-deployment.convex.cloud
+        ```
+
+        <Info>
+        Convex dev server watches for changes to `convex/` directory and hot-reloads functions automatically.
+        </Info>
+      </Step>
+
+      <Step title="Start Trigger.dev development server">
+        In a second terminal window:
+        ```bash
+        npx trigger.dev@latest dev
+        ```
+
+        Expected output:
+        ```bash
+        ✔ Trigger.dev dev server running
+        └─ http://localhost:3030
+        ```
+
+        <Note>
+        Trigger.dev handles background jobs like AI message processing and file operations.
+        </Note>
+      </Step>
+
+      <Step title="Start Next.js development server">
+        In a third terminal window:
+        ```bash
+        npm run dev
+        ```
+
+        Expected output:
+        ```bash
+        ▲ Next.js 16.1.1
+        - Local:        http://localhost:3000
+        - Network:      http://192.168.1.100:3000
+
+        ✓ Ready in 2.5s
+        ```
+      </Step>
+
+      <Step title="Open Polaris in your browser">
+        Visit [http://localhost:3000](http://localhost:3000)
+
+        You should see the Polaris landing page. Click **"Sign Up"** to create your first account.
+      </Step>
+    </Steps>
+  </Tab>
+
+  <Tab title="Desktop (Electron)">
+    ### Install Electron desktop app
+
+    <Steps>
+      <Step title="Clone and install dependencies">
+        ```bash
+        git clone https://github.com/code-with-antonio/polaris.git
+        cd polaris
+        npm install
+        ```
+      </Step>
+
+      <Step title="Set up environment variables">
+        Same as web version - create `.env.local` with all required keys:
+
+        ```bash
+        cp .env.example .env.local
+        # Edit .env.local with your API keys
+        ```
+      </Step>
+
+      <Step title="Start Convex and Trigger.dev">
+        In separate terminals:
+        ```bash Terminal 1 - Convex
+        npx convex dev
+        ```
+
+        ```bash Terminal 2 - Trigger.dev
+        npx trigger.dev@latest dev
+        ```
+      </Step>
+
+      <Step title="Run Electron in development mode">
+        ```bash
+        npm run electron:dev
+        ```
+
+        This command:
+        1. Builds the Next.js app for Electron
+        2. Compiles Electron main process TypeScript
+        3. Launches the Electron app
+
+        <Info>
+        The Electron app runs Next.js locally and opens in a native window. Changes to frontend code hot-reload automatically.
+        </Info>
+      </Step>
+
+      <Step title="Build for production">
+        Create distributable packages:
+
+        <CodeGroup>
+        ```bash macOS
+        npm run electron:build
+        # Outputs to dist/
+        # Creates .dmg installer
+        ```
+
+        ```bash Windows
+        npm run electron:build:win
+        # Outputs to dist/
+        # Creates .exe installer
+        ```
+
+        ```bash Linux
+        npm run electron:build:linux
+        # Outputs to dist/
+        # Creates .AppImage and .deb
+        ```
+        </CodeGroup>
+
+        <Warning>
+        Building for production requires:
+        - 4GB+ RAM
+        - 2GB+ free disk space
+        - All environment variables configured
+        </Warning>
+      </Step>
+    </Steps>
+  </Tab>
+</Tabs>
+
+## Configuration details
+
+### Stack Auth setup
+
+1. Create a project at [stack-auth.com](https://stack-auth.com)
+2. Enable GitHub OAuth provider:
+   - Go to **Settings** → **OAuth Providers**
+   - Enable GitHub
+   - Add callback URL: `http://localhost:3000/handler/oauth/callback`
+3. Copy your API keys to `.env.local`
+
+```bash
+NEXT_PUBLIC_STACK_PUBLISHABLE_KEY=pk_live_...
+STACK_SECRET_KEY=sk_live_...
+```
+
+### Convex setup
+
+1. Create a project at [convex.dev](https://convex.dev)
+2. Run `npx convex dev` to link your local project
+3. Convex will auto-generate `.env.local` entries:
+
+```bash
+NEXT_PUBLIC_CONVEX_URL=https://your-deployment.convex.cloud
+CONVEX_DEPLOYMENT=prod:your-deployment
+```
+
+4. Generate internal key for Inngest:
+
+```bash
+node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+# Add output to POLARIS_CONVEX_INTERNAL_KEY
+```
+
+### AI provider setup
+
+**Option 1: Anthropic (Claude Sonnet 4)** - Recommended
+
+1. Sign up at [anthropic.com](https://anthropic.com)
+2. Create an API key in **Settings** → **API Keys**
+3. Add to `.env.local`:
+
+```bash
+ANTHROPIC_API_KEY=sk-ant-...
+```
+
+**Option 2: Google AI (Gemini 2.0 Flash)** - Free tier available
+
+1. Get API key at [ai.google.dev](https://ai.google.dev)
+2. Add to `.env.local`:
+
+```bash
+GOOGLE_GENERATIVE_AI_API_KEY=AIza...
+```
+
+<Info>
+Polaris will use Anthropic if both keys are configured. Gemini is used as a fallback.
+</Info>
+
+### Autumn billing setup (Optional)
+
+1. Create account at [autumn.dev](https://autumn.dev)
+2. Create two products:
+   - Pro Monthly ($29/mo)
+   - Pro Yearly ($290/yr)
+3. Add product IDs to `.env.local`:
+
+```bash
+AUTUMN_SECRET_KEY=sk_...
+NEXT_PUBLIC_AUTUMN_PRO_MONTHLY_PRODUCT_ID=prod_...
+NEXT_PUBLIC_AUTUMN_PRO_YEARLY_PRODUCT_ID=prod_...
+```
+
+## Database schema
+
+Polaris uses Convex with the following tables:
+
+```typescript convex/schema.ts
+users: {
+  stackUserId: string,        // Stack Auth user ID
+  email: string,
+  subscriptionStatus: "free" | "active" | "trialing" | "paused",
+  subscriptionTier: "free" | "pro_monthly" | "pro_yearly",
+  projectLimit: number,       // 10 for free, unlimited for pro
+}
+
+projects: {
+  name: string,
+  ownerId: string,            // Stack Auth user ID
+  importStatus: "importing" | "completed" | "failed",
+  exportStatus: "exporting" | "completed" | "failed",
+}
+
+files: {
+  projectId: Id<"projects">,
+  parentId: Id<"files"> | null,
+  name: string,
+  type: "file" | "folder",
+  content: string | null,     // Text files only
+  storageId: Id<"_storage"> | null, // Binary files
+}
+
+conversations: {
+  projectId: Id<"projects">,
+  title: string,
+}
+
+messages: {
+  conversationId: Id<"conversations">,
+  role: "user" | "assistant",
+  content: string,
+  status: "processing" | "completed" | "cancelled" | "failed",
+}
+```
+
+<Note>
+Convex automatically creates indexes defined in `schema.ts`. No manual database setup required.
+</Note>
+
+## Scripts reference
+
+All available npm scripts:
+
+```json package.json
+{
+  "scripts": {
+    // Development
+    "dev": "next dev",
+    "dev:trigger": "npx trigger.dev@latest dev",
+    "electron:dev": "concurrently \"npm run electron:dev:next\" \"npm run electron:dev:electron\"",
+
+    // Build
+    "build": "next build",
+    "electron:build": "npm run electron:build:next && npm run electron:build:app",
+    "electron:build:win": "npm run electron:build:next && npm run electron:compile && electron-builder --win",
+    "electron:build:linux": "npm run electron:build:next && npm run electron:compile && electron-builder --linux",
+
+    // Test
+    "test": "vitest",
+    "test:ui": "vitest --ui",
+    "test:coverage": "vitest --coverage",
+    "test:e2e": "playwright test",
+
+    // Lint
+    "lint": "eslint"
+  }
+}
+```
+
+## Troubleshooting
+
+<AccordionGroup>
+  <Accordion title="Convex connection errors">
+    **Error:** `ConvexError: Failed to connect to Convex`
+
+    **Solutions:**
+    1. Check that `npx convex dev` is running
+    2. Verify `NEXT_PUBLIC_CONVEX_URL` in `.env.local`
+    3. Run `npx convex dev --clear` to reset local state
+    4. Check firewall settings (Convex uses WebSockets)
+
+    ```bash
+    # Debug Convex connection:
+    npx convex dev --verbose
+    ```
+  </Accordion>
+
+  <Accordion title="Stack Auth 401 errors">
+    **Error:** `Unauthorized: Invalid Stack Auth token`
+
+    **Solutions:**
+    1. Verify both publishable and secret keys in `.env.local`
+    2. Check Stack Auth dashboard for project status
+    3. Ensure callback URLs match your environment:
+       - Development: `http://localhost:3000/handler/oauth/callback`
+       - Production: `https://yourdomain.com/handler/oauth/callback`
+    4. Clear browser cookies and re-authenticate
+
+    ```bash
+    # Test Stack Auth connection:
+    curl -H "Authorization: Bearer $STACK_SECRET_KEY" \
+      https://api.stack-auth.com/v1/projects
+    ```
+  </Accordion>
+
+  <Accordion title="AI suggestions not working">
+    **Error:** `Failed to fetch AI suggestion`
+
+    **Solutions:**
+    1. Verify at least one AI provider key is set:
+       - `ANTHROPIC_API_KEY` OR
+       - `GOOGLE_GENERATIVE_AI_API_KEY`
+    2. Check API key validity in provider dashboard
+    3. Verify network connectivity to API endpoints
+    4. Check browser console for detailed error messages
+
+    ```bash
+    # Test Anthropic API:
+    curl -H "x-api-key: $ANTHROPIC_API_KEY" \
+      https://api.anthropic.com/v1/messages
+
+    # Test Google AI API:
+    curl "https://generativelanguage.googleapis.com/v1/models?key=$GOOGLE_GENERATIVE_AI_API_KEY"
+    ```
+  </Accordion>
+
+  <Accordion title="Electron app won't start">
+    **Error:** `Electron failed to start`
+
+    **Solutions:**
+    1. Ensure Next.js dev server is running first:
+       ```bash
+       npm run dev
+       # Wait for "Ready in X.Xs"
+       # Then in another terminal:
+       npm run electron:dev
+       ```
+    2. Delete `dist-electron/` and rebuild:
+       ```bash
+       rm -rf dist-electron
+       npm run electron:compile
+       ```
+    3. Check `electron/main/index.ts` for errors
+    4. Verify port 3000 is available (not used by another app)
+  </Accordion>
+
+  <Accordion title="Port already in use">
+    **Error:** `Port 3000 is already in use`
+
+    **Solutions:**
+    1. Kill the process using port 3000:
+       ```bash macOS/Linux
+       lsof -ti:3000 | xargs kill -9
+       ```
+       ```bash Windows
+       netstat -ano | findstr :3000
+       taskkill /PID <PID> /F
+       ```
+    2. Or use a different port:
+       ```bash
+       PORT=3001 npm run dev
+       ```
+  </Accordion>
+
+  <Accordion title="Module not found errors">
+    **Error:** `Cannot find module '@/components/ui/button'`
+
+    **Solutions:**
+    1. Delete `node_modules/` and reinstall:
+       ```bash
+       rm -rf node_modules package-lock.json
+       npm install
+       ```
+    2. Check TypeScript paths in `tsconfig.json`:
+       ```json
+       {
+         "compilerOptions": {
+           "paths": {
+             "@/*": ["./src/*"]
+           }
+         }
+       }
+       ```
+    3. Restart your IDE/editor to reload TypeScript server
+  </Accordion>
+</AccordionGroup>
+
+## Next steps
+
+<CardGroup cols={2}>
+  <Card title="Quick start guide" icon="rocket" href="/quickstart">
+    Create your first project with AI
+  </Card>
+  <Card title="Editor features" icon="code" href="/features/code-editor">
+    Learn keyboard shortcuts and advanced editing
+  </Card>
+  <Card title="Deploy to production" icon="cloud" href="/guides/deployment/web">
+    Host Polaris on Vercel or your own server
+  </Card>
+  <Card title="Contributing" icon="github" href="/guides/contributing">
+    Contribute to Polaris development
+  </Card>
+</CardGroup>
+
+## Additional resources
+
+- [GitHub Repository](https://github.com/code-with-antonio/polaris)
+- [YouTube Tutorial Series](https://youtu.be/Xf9rHPNBMyQ)
+- [Discord Community](https://discord.gg/polaris)
+- [Stack Auth Docs](https://docs.stack-auth.com)
+- [Convex Docs](https://docs.convex.dev)
+- [Trigger.dev Docs](https://trigger.dev/docs)

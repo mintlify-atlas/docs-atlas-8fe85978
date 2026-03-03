@@ -1,0 +1,632 @@
+---
+title: Background Jobs with Trigger.dev
+description: Learn how Polaris IDE processes AI tasks asynchronously
+icon: webhook
+---
+
+## Overview
+
+Polaris IDE uses [Trigger.dev](https://trigger.dev) for background job processing, enabling non-blocking AI operations and long-running tasks.
+
+<Note>
+  Background jobs run on Trigger.dev's infrastructure, keeping the UI responsive while processing complex operations.
+</Note>
+
+## Why Background Jobs?
+
+AI operations can take several seconds to complete:
+
+<CardGroup cols={2}>
+  <Card title="Without Background Jobs" icon="xmark">
+    - UI freezes during AI processing
+    - Request timeouts on long operations
+    - Poor user experience
+    - No retry on failure
+  </Card>
+  <Card title="With Background Jobs" icon="check">
+    - Instant UI response
+    - No timeout limits
+    - Real-time progress updates
+    - Automatic retry and error handling
+  </Card>
+</CardGroup>
+
+## Architecture
+
+```mermaid
+sequenceDiagram
+    participant User
+    participant Frontend
+    participant Convex
+    participant Trigger.dev
+    participant AI API
+    
+    User->>Frontend: Send message
+    Frontend->>Convex: Create message
+    Convex-->>Frontend: Message ID
+    Frontend->>Trigger.dev: Invoke process-message
+    Frontend-->>User: Show "Processing..."
+    
+    Trigger.dev->>Convex: Get message context
+    Trigger.dev->>AI API: Stream response
+    loop Real-time updates
+        AI API-->>Trigger.dev: Text chunk
+        Trigger.dev->>Convex: Update message content
+        Convex-->>Frontend: Real-time update
+        Frontend-->>User: Show partial response
+    end
+    
+    Trigger.dev->>Convex: Mark complete
+    Convex-->>Frontend: Final update
+    Frontend-->>User: Show complete response
+```
+
+## Job Definitions
+
+Polaris includes two main background jobs:
+
+### Process Message Task
+
+**Location**: `trigger/tasks/process-message.ts`
+
+Handles AI chat responses with tool execution:
+
+```typescript
+import { task } from "@trigger.dev/sdk/v3";
+import { streamTextWithToolsPreferCerebras } from "@/lib/generate-text-with-tools";
+
+export const processMessage = task({
+  id: "process-message",
+  run: async (payload: { messageId: Id<"messages"> }, { ctx }) => {
+    // 1. Get message context from Convex
+    const context = await convex.query(api.system.getMessageContext, {
+      internalKey,
+      messageId: payload.messageId
+    });
+
+    // 2. Prepare AI tools
+    const tools = {
+      ...createFileTools(context.projectId, internalKey),
+      ...createLSPTools(context.projectId, internalKey),
+      ...createSearchTools(context.projectId, internalKey),
+      ...createTerminalTools(context.projectId, internalKey),
+      ...createContextTools(context.projectId, internalKey)
+    };
+
+    // 3. Stream AI response
+    const response = await streamTextWithToolsPreferCerebras({
+      system: SYSTEM_PROMPT,
+      messages: context.messages,
+      tools,
+      maxSteps: 10,
+      onTextChunk: async (chunk, fullText) => {
+        // Real-time update to Convex
+        await convex.mutation(api.system.streamMessageContent, {
+          messageId,
+          content: fullText,
+          isComplete: false
+        });
+      },
+      onStepFinish: async ({ toolCalls, toolResults }) => {
+        // Record tool usage
+        for (const toolCall of toolCalls) {
+          await convex.mutation(api.system.appendToolCall, {
+            messageId,
+            toolCall
+          });
+        }
+      }
+    });
+
+    // 4. Mark complete
+    await convex.mutation(api.system.streamMessageContent, {
+      messageId,
+      content: response.text,
+      isComplete: true
+    });
+
+    return { success: true, messageId };
+  }
+});
+```
+
+<AccordionGroup>
+  <Accordion title="Available Tools" icon="wrench">
+    **File Management**:
+    - `readFile` - Read file contents
+    - `writeFile` - Create/update files
+    - `deleteFile` - Delete files/folders
+    - `listFiles` - List directory contents
+    - `getProjectStructure` - Get file tree
+    
+    **Code Analysis (LSP)**:
+    - `findSymbol` - Search for functions, classes, variables
+    - `getReferences` - Find symbol references
+    - `getDiagnostics` - Get TypeScript errors
+    - `goToDefinition` - Navigate to definitions
+    
+    **Code Search**:
+    - `searchFiles` - Regex content search
+    - `searchCodebase` - AST-aware search
+    - `findFilesByPattern` - Glob pattern matching
+    
+    **Context & Relevance**:
+    - `getRelevantFiles` - Find contextually relevant files
+    
+    **Terminal**:
+    - `executeCommand` - Run safe commands (npm, git, tsc, etc.)
+  </Accordion>
+  
+  <Accordion title="Streaming Updates" icon="stream">
+    Updates are sent to Convex every 100ms (throttled):
+    
+    ```typescript
+    const STREAM_THROTTLE_MS = 100;
+    let lastStreamUpdate = 0;
+    
+    onTextChunk: async (chunk: string, fullText: string) => {
+      const now = Date.now();
+      if (now - lastStreamUpdate >= STREAM_THROTTLE_MS) {
+        lastStreamUpdate = now;
+        await convex.mutation(api.system.streamMessageContent, {
+          internalKey,
+          messageId,
+          content: fullText,
+          isComplete: false
+        });
+      }
+    }
+    ```
+  </Accordion>
+  
+  <Accordion title="Error Handling" icon="triangle-exclamation">
+    Failures are gracefully handled:
+    
+    ```typescript
+    try {
+      // Process message
+    } catch (error) {
+      console.error("Error processing message:", error);
+      
+      await convex.mutation(api.system.updateMessageContent, {
+        internalKey,
+        messageId,
+        content: "I encountered an error. Please try again.",
+        status: "failed"
+      });
+      
+      throw error; // Trigger.dev will retry
+    }
+    ```
+  </Accordion>
+</AccordionGroup>
+
+### Generate Project Task
+
+**Location**: `trigger/tasks/generate-project.ts`
+
+Creates complete projects from descriptions:
+
+```typescript
+export const generateProject = task({
+  id: "generate-project",
+  run: async (payload: GenerateProjectPayload) => {
+    const { projectId, description, internalKey } = payload;
+
+    // Multi-step generation process
+    await runGenerationStep({
+      id: "generate-config-files",
+      prompt: "Create package.json, tsconfig.json, vite.config.ts",
+      maxSteps: 8
+    });
+
+    await runGenerationStep({
+      id: "generate-source-structure",
+      prompt: "Create src/main.tsx, src/App.tsx",
+      maxSteps: 8
+    });
+
+    await runGenerationStep({
+      id: "generate-components",
+      prompt: "Create shared UI components",
+      maxSteps: 8
+    });
+
+    await runGenerationStep({
+      id: "generate-pages",
+      prompt: "Create page components",
+      maxSteps: 8
+    });
+
+    await runGenerationStep({
+      id: "generate-hooks",
+      prompt: "Create custom hooks",
+      maxSteps: 6
+    });
+
+    await runGenerationStep({
+      id: "generate-types",
+      prompt: "Create type definitions",
+      maxSteps: 4
+    });
+
+    await runGenerationStep({
+      id: "generate-utilities",
+      prompt: "Create utility functions",
+      maxSteps: 6
+    });
+
+    await runGenerationStep({
+      id: "finalize-readme",
+      prompt: "Create README.md",
+      maxSteps: 4
+    });
+
+    return { success: true, projectId };
+  }
+});
+```
+
+<AccordionGroup>
+  <Accordion title="Step-by-Step Generation" icon="list-ol">
+    Each step focuses on specific files:
+    
+    1. **Config files** - package.json, tsconfig.json
+    2. **Entry points** - main.tsx, App.tsx
+    3. **Components** - UI building blocks
+    4. **Pages** - Route components
+    5. **Hooks** - Custom React hooks
+    6. **Types** - TypeScript definitions
+    7. **Utilities** - Helper functions
+    8. **Documentation** - README.md
+  </Accordion>
+  
+  <Accordion title="Progress Tracking" icon="chart-line">
+    Events logged to Convex for real-time UI updates:
+    
+    ```typescript
+    await logEvent({
+      type: "step",
+      message: "Starting generate-components"
+    });
+    
+    await logEvent({
+      type: "file",
+      message: "Created src/components/Button.tsx",
+      filePath: "src/components/Button.tsx",
+      preview: "export function Button({ ... })"
+    });
+    ```
+  </Accordion>
+  
+  <Accordion title="Tool Choice" icon="wrench">
+    Force specific tools for each step:
+    
+    ```typescript
+    const toolChoice = (stepNumber: number) => 
+      stepNumber === 0 
+        ? { type: "tool", toolName: "writeFile" }
+        : "auto";
+    
+    // Ensures first action is always writing files
+    ```
+  </Accordion>
+</AccordionGroup>
+
+## Invoking Jobs
+
+### From Frontend (via API Route)
+
+```typescript
+// src/app/api/messages/route.ts
+import { trigger } from "@/lib/trigger-client";
+
+export async function POST(req: Request) {
+  const { conversationId, content } = await req.json();
+  
+  // Create message in Convex
+  const messageId = await convex.mutation(api.messages.create, {
+    conversationId,
+    content,
+    role: "user"
+  });
+  
+  // Trigger background job
+  const run = await trigger.tasks.trigger("process-message", {
+    messageId
+  });
+  
+  return Response.json({ 
+    messageId,
+    runId: run.id 
+  });
+}
+```
+
+### From Convex (via HTTP Action)
+
+```typescript
+// convex/projects.ts
+import { httpAction } from "./_generated/server";
+
+export const generateProjectAction = httpAction(async (ctx, request) => {
+  const { projectId, description } = await request.json();
+  
+  // Trigger background job
+  const response = await fetch(
+    `${process.env.TRIGGER_API_URL}/api/v1/tasks/generate-project/trigger`,
+    {
+      method: "POST",
+      headers: {
+        "Authorization": `Bearer ${process.env.TRIGGER_SECRET_KEY}`,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({ projectId, description })
+    }
+  );
+  
+  return new Response(JSON.stringify(await response.json()));
+});
+```
+
+## Monitoring Jobs
+
+### Trigger.dev Dashboard
+
+Access at [cloud.trigger.dev](https://cloud.trigger.dev):
+
+<CardGroup cols={2}>
+  <Card title="Run History" icon="clock-rotate-left">
+    View all job executions with status and duration
+  </Card>
+  <Card title="Live Runs" icon="circle-play">
+    Monitor currently executing jobs in real-time
+  </Card>
+  <Card title="Logs" icon="file-lines">
+    Detailed execution logs and error traces
+  </Card>
+  <Card title="Metrics" icon="chart-simple">
+    Job success rate, duration, and retry statistics
+  </Card>
+</CardGroup>
+
+### Frontend Monitoring
+
+Track job status in UI:
+
+```typescript
+const MessageStatus = ({ messageId }: { messageId: string }) => {
+  const message = useQuery(api.messages.getById, { messageId });
+  
+  if (!message) return null;
+  
+  return (
+    <div>
+      {message.status === "processing" && (
+        <div className="flex items-center gap-2">
+          <Loader className="animate-spin" />
+          Processing...
+        </div>
+      )}
+      
+      {message.status === "completed" && (
+        <div className="flex items-center gap-2">
+          <Check className="text-green-500" />
+          Complete
+        </div>
+      )}
+      
+      {message.status === "failed" && (
+        <div className="flex items-center gap-2">
+          <X className="text-red-500" />
+          Failed - <button onClick={retry}>Retry</button>
+        </div>
+      )}
+    </div>
+  );
+};
+```
+
+## Creating New Tasks
+
+<Steps>
+  <Step title="Define task">
+    Create `trigger/tasks/my-task.ts`:
+    
+    ```typescript
+    import { task } from "@trigger.dev/sdk/v3";
+    
+    export const myTask = task({
+      id: "my-task",
+      run: async (payload: { data: string }) => {
+        console.log("Processing:", payload.data);
+        
+        // Your logic here
+        
+        return { success: true };
+      }
+    });
+    ```
+  </Step>
+  
+  <Step title="Deploy task">
+    ```bash
+    npx trigger.dev deploy
+    ```
+  </Step>
+  
+  <Step title="Invoke from code">
+    ```typescript
+    import { trigger } from "@/lib/trigger-client";
+    
+    await trigger.tasks.trigger("my-task", {
+      data: "Hello, world!"
+    });
+    ```
+  </Step>
+</Steps>
+
+## Advanced Features
+
+### Retry Logic
+
+```typescript
+export const unreliableTask = task({
+  id: "unreliable-task",
+  retry: {
+    maxAttempts: 3,
+    factor: 2,
+    minTimeoutInMs: 1000,
+    maxTimeoutInMs: 10000,
+    randomize: true
+  },
+  run: async (payload) => {
+    // May fail and retry automatically
+  }
+});
+```
+
+### Scheduled Jobs
+
+```typescript
+import { schedules } from "@trigger.dev/sdk/v3";
+
+export const dailyCleanup = schedules.task({
+  id: "daily-cleanup",
+  cron: "0 2 * * *", // 2 AM daily
+  run: async () => {
+    // Clean up old conversations
+    await cleanupOldData();
+  }
+});
+```
+
+### Delayed Execution
+
+```typescript
+import { trigger } from "@/lib/trigger-client";
+
+await trigger.tasks.trigger("send-reminder", 
+  { userId: "123" },
+  { delay: 3600 } // 1 hour delay
+);
+```
+
+### Batching
+
+```typescript
+export const batchProcessor = task({
+  id: "batch-processor",
+  run: async (payload: { items: string[] }) => {
+    const results = [];
+    
+    for (const item of payload.items) {
+      const result = await processItem(item);
+      results.push(result);
+    }
+    
+    return { results };
+  }
+});
+```
+
+## Best Practices
+
+<AccordionGroup>
+  <Accordion title="Keep tasks focused" icon="bullseye">
+    - Each task should do one thing well
+    - Break complex operations into multiple tasks
+    - Use task chaining for multi-step workflows
+  </Accordion>
+  
+  <Accordion title="Handle errors gracefully" icon="shield">
+    - Always catch and log errors
+    - Return meaningful error messages
+    - Use try-catch for external API calls
+    - Let Trigger.dev handle retries
+  </Accordion>
+  
+  <Accordion title="Provide progress updates" icon="chart-line">
+    - Stream updates for long operations
+    - Update Convex records frequently
+    - Show progress in UI
+    - Log milestones for debugging
+  </Accordion>
+  
+  <Accordion title="Optimize performance" icon="gauge">
+    - Use throttling for real-time updates
+    - Batch database operations
+    - Cache expensive computations
+    - Set appropriate timeouts
+  </Accordion>
+  
+  <Accordion title="Test thoroughly" icon="vial">
+    - Test with development environment
+    - Verify retry behavior
+    - Check error handling
+    - Monitor production metrics
+  </Accordion>
+</AccordionGroup>
+
+## Troubleshooting
+
+<AccordionGroup>
+  <Accordion title="Task not triggering" icon="circle-xmark">
+    **Symptoms**: Job doesn't start
+    
+    **Solutions**:
+    1. Verify `TRIGGER_SECRET_KEY` is set
+    2. Check task is deployed: `npx trigger.dev deploy`
+    3. Ensure task ID matches trigger call
+    4. Check Trigger.dev dashboard for errors
+  </Accordion>
+  
+  <Accordion title="Job timing out" icon="clock">
+    **Symptoms**: Job fails with timeout error
+    
+    **Solutions**:
+    1. Increase timeout in task config
+    2. Break into smaller tasks
+    3. Optimize expensive operations
+    4. Use streaming for long-running AI calls
+  </Accordion>
+  
+  <Accordion title="High failure rate" icon="triangle-exclamation">
+    **Symptoms**: Jobs frequently fail
+    
+    **Solutions**:
+    1. Check Trigger.dev logs for error details
+    2. Verify external API credentials
+    3. Add better error handling
+    4. Increase retry attempts
+    5. Monitor Sentry for exceptions
+  </Accordion>
+  
+  <Accordion title="Slow execution" icon="turtle">
+    **Symptoms**: Jobs take too long
+    
+    **Solutions**:
+    1. Profile code for bottlenecks
+    2. Reduce AI token limits
+    3. Optimize database queries
+    4. Use parallel processing where possible
+    5. Consider caching results
+  </Accordion>
+</AccordionGroup>
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Architecture" icon="diagram-project" href="/guides/architecture">
+    Understand the system design
+  </Card>
+  <Card title="Error Tracking" icon="bug" href="/guides/error-tracking">
+    Monitor job failures with Sentry
+  </Card>
+  <Card title="Custom Extensions" icon="puzzle-piece" href="/guides/custom-extensions">
+    Build AI tools for your tasks
+  </Card>
+  <Card title="Contributing" icon="code-pull-request" href="/guides/contributing">
+    Add new background jobs
+  </Card>
+</CardGroup>

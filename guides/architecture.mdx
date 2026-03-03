@@ -1,0 +1,442 @@
+---
+title: System Architecture
+description: Understanding Polaris IDE's architecture and component relationships
+icon: diagram-project
+---
+
+## Overview
+
+Polaris IDE is built as a modern cloud-based development environment with real-time collaboration, AI-powered code assistance, and multi-platform support (web + Electron desktop).
+
+<img src="/images/architecture-overview.png" alt="Polaris Architecture" />
+
+## Technology Stack
+
+### Frontend Layer
+
+<CardGroup cols={2}>
+  <Card title="Next.js 16" icon="react">
+    App Router architecture with React Server Components
+  </Card>
+  <Card title="React 19" icon="atom">
+    Latest features including concurrent rendering
+  </Card>
+  <Card title="TypeScript" icon="code">
+    Strict mode enabled for type safety
+  </Card>
+  <Card title="Tailwind CSS 4" icon="paintbrush">
+    PostCSS integration for styling
+  </Card>
+</CardGroup>
+
+### Backend Services
+
+<CardGroup cols={3}>
+  <Card title="Convex" icon="database">
+    Real-time database with optimistic updates
+  </Card>
+  <Card title="Trigger.dev" icon="webhook">
+    Background job processing and workflows
+  </Card>
+  <Card title="Stack Auth" icon="lock">
+    Authentication with GitHub OAuth
+  </Card>
+</CardGroup>
+
+### Editor & AI
+
+<CardGroup cols={2}>
+  <Card title="CodeMirror 6" icon="terminal">
+    Extensible code editor with custom extensions
+  </Card>
+  <Card title="Claude/Gemini" icon="sparkles">
+    AI-powered code suggestions and chat
+  </Card>
+  <Card title="WebContainer" icon="cube">
+    In-browser Node.js runtime
+  </Card>
+  <Card title="xterm.js" icon="square-terminal">
+    Terminal emulation
+  </Card>
+</CardGroup>
+
+## System Architecture Diagram
+
+Based on `ARCHITECTURE_DIAGRAM.md`, here's the complete data flow:
+
+```mermaid
+graph TD
+    A[Stack Auth] -->|JWT Token| B[Next.js App]
+    C[Autumn API] -->|Webhook Events| B
+    D[Convex DB] -->|Queries/Mutations| B
+    
+    B --> E[Authentication Layer]
+    E --> F[StackProvider]
+    E --> G[ConvexProvider]
+    
+    B --> H[API Routes]
+    H --> I[/api/messages]
+    H --> J[/api/suggestion]
+    H --> K[/api/projects/generate]
+    H --> L[/api/github/import]
+    H --> M[/api/autumn/*]
+    
+    B --> N[UI Components]
+    N --> O[File Explorer]
+    N --> P[Code Editor]
+    N --> Q[AI Chat]
+    N --> R[Subscription Manager]
+```
+
+## Database Schema
+
+Polaris uses Convex for real-time data synchronization:
+
+### Core Tables
+
+<Tabs>
+  <Tab title="users">
+    ```typescript
+    users: {
+      stackUserId: string          // Stack Auth user ID
+      email: string                // User email
+      autumnCustomerId?: string    // Billing customer ID
+      subscriptionStatus: "free" | "trialing" | "active" | "paused" | "canceled" | "past_due"
+      subscriptionTier: "free" | "pro_monthly" | "pro_yearly"
+      projectLimit: number         // -1 for unlimited
+      trialEndsAt?: number        // Unix timestamp
+      createdAt: number
+      updatedAt: number
+    }
+    
+    Indexes:
+    - by_stack_user (stackUserId)
+    - by_autumn_customer (autumnCustomerId)
+    ```
+  </Tab>
+  
+  <Tab title="projects">
+    ```typescript
+    projects: {
+      name: string
+      ownerId: string              // Stack Auth user ID
+      userId?: Id<"users">         // Links to users table
+      updatedAt: number
+      importStatus?: "importing" | "completed" | "failed"
+      exportStatus?: "exporting" | "completed" | "failed" | "cancelled"
+      exportRepoUrl?: string
+    }
+    
+    Indexes:
+    - by_owner (ownerId)
+    - by_user (userId)
+    ```
+  </Tab>
+  
+  <Tab title="files">
+    ```typescript
+    files: {
+      projectId: Id<"projects">
+      parentId?: Id<"files">       // For folder hierarchy
+      name: string
+      type: "file" | "folder"
+      content?: string             // Text files only
+      storageId?: Id<"_storage">  // Binary files only
+      updatedAt: number
+    }
+    
+    Indexes:
+    - by_project (projectId)
+    - by_parent (parentId)
+    - by_project_parent (projectId, parentId)
+    ```
+  </Tab>
+  
+  <Tab title="conversations">
+    ```typescript
+    conversations: {
+      projectId: Id<"projects">
+      title: string
+      updatedAt: number
+    }
+    
+    messages: {
+      conversationId: Id<"conversations">
+      projectId: Id<"projects">
+      role: "user" | "assistant"
+      content: string
+      status?: "processing" | "completed" | "cancelled" | "failed"
+      triggerRunId?: string
+      toolCalls?: Array<{
+        id: string
+        name: string
+        args: any
+        result?: any
+      }>
+    }
+    
+    Indexes:
+    - by_conversation (conversationId)
+    - by_project_status (projectId, status)
+    ```
+  </Tab>
+</Tabs>
+
+## Authentication Flow
+
+### Web Application
+
+<Steps>
+  <Step title="User visits application">
+    `StackProvider` checks authentication status
+  </Step>
+  
+  <Step title="Redirect to Stack Auth if unauthenticated">
+    User signs in via `/handler/sign-in`
+  </Step>
+  
+  <Step title="Stack Auth creates JWT token">
+    Token stored in browser and sent with all requests
+  </Step>
+  
+  <Step title="Convex uses JWT for authorization">
+    `ctx.auth.getUserIdentity()` extracts `stackUserId`
+  </Step>
+  
+  <Step title="API routes verify authentication">
+    `requireAuth()` middleware validates JWT
+  </Step>
+</Steps>
+
+### Electron Desktop App
+
+<Steps>
+  <Step title="Main process gets M2M token">
+    Server-to-server authentication with Stack Auth
+  </Step>
+  
+  <Step title="Token stored in electron-store">
+    Persisted securely on user's machine
+  </Step>
+  
+  <Step title="File operations use stored token">
+    `getConvexAuthForElectron()` provides auth headers
+  </Step>
+  
+  <Step title="Token refresh on expiration">
+    Automatic re-authentication when token expires
+  </Step>
+</Steps>
+
+## Data Flow Patterns
+
+### Creating a Project
+
+```typescript
+// 1. User clicks "New Project"
+// 2. Frontend calls Convex mutation
+const projectId = await convex.mutation(api.projects.create, {
+  name: "My Project"
+});
+
+// 3. Convex verifies authentication
+const identity = await verifyAuth(ctx);
+const stackUserId = identity.subject;
+
+// 4. Check project limits
+const user = await ctx.db
+  .query("users")
+  .withIndex("by_stack_user", (q) => q.eq("stackUserId", stackUserId))
+  .first();
+
+if (user.projectLimit !== -1) {
+  const existingProjects = await ctx.db
+    .query("projects")
+    .withIndex("by_owner", (q) => q.eq("ownerId", stackUserId))
+    .collect();
+  
+  if (existingProjects.length >= user.projectLimit) {
+    throw new Error("Project limit reached");
+  }
+}
+
+// 5. Create project record
+await ctx.db.insert("projects", {
+  name: args.name,
+  ownerId: stackUserId,
+  userId: user._id,
+  updatedAt: Date.now()
+});
+```
+
+### AI Message Processing
+
+```typescript
+// 1. User sends message in chat
+// 2. Create message record in Convex
+const messageId = await convex.mutation(api.messages.create, {
+  conversationId,
+  content: userMessage,
+  role: "user"
+});
+
+// 3. Trigger background job
+await trigger.invoke("process-message", {
+  messageId
+});
+
+// 4. Trigger.dev task processes message
+export const processMessage = task({
+  id: "process-message",
+  run: async (payload) => {
+    // Get message context
+    const context = await convex.query(api.system.getMessageContext, {
+      messageId: payload.messageId
+    });
+    
+    // Stream AI response
+    const response = await streamTextWithTools({
+      messages: context.messages,
+      tools: { readFile, writeFile, ... },
+      onTextChunk: async (chunk) => {
+        // Update message in real-time
+        await convex.mutation(api.system.streamMessageContent, {
+          messageId,
+          content: chunk
+        });
+      }
+    });
+  }
+});
+
+// 5. Frontend receives real-time updates via Convex
+useQuery(api.messages.getByConversation, { conversationId });
+```
+
+## Component Architecture
+
+### Feature-Based Organization
+
+Polaris uses a feature-based folder structure:
+
+```
+src/features/
+├── auth/              # Authentication logic
+│   ├── components/    # Auth UI components
+│   └── hooks/         # useUser, useAuth
+├── editor/            # Code editor
+│   ├── components/    # Editor UI
+│   ├── extensions/    # CodeMirror extensions
+│   ├── hooks/         # useEditor
+│   └── store/         # Tab state (Zustand)
+├── conversations/     # AI chat
+│   ├── components/    # Chat UI
+│   └── hooks/         # useConversation
+├── projects/          # Project management
+│   ├── components/    # File explorer, dashboard
+│   └── hooks/         # useProject
+└── preview/           # Code preview
+    └── components/    # Preview panel
+```
+
+### Shared Components
+
+```
+src/components/
+├── ui/                # shadcn/ui components
+│   ├── button.tsx
+│   ├── dialog.tsx
+│   └── ...
+└── ai-elements/       # AI-specific components
+    ├── message-list.tsx
+    ├── suggestion-widget.tsx
+    └── ...
+```
+
+## Background Job Processing
+
+All heavy operations run as background jobs via Trigger.dev:
+
+<AccordionGroup>
+  <Accordion title="process-message" icon="comment">
+    Handles AI chat responses with tool execution:
+    
+    - Fetches conversation context from Convex
+    - Streams AI response with real-time updates
+    - Executes file tools (read, write, delete)
+    - Executes LSP tools (find symbols, diagnostics)
+    - Executes search tools (code search, file search)
+  </Accordion>
+  
+  <Accordion title="generate-project" icon="folder-plus">
+    Creates complete project from description:
+    
+    - Validates input
+    - Generates config files (package.json, tsconfig.json)
+    - Creates source structure (main.tsx, App.tsx)
+    - Generates components, pages, hooks
+    - Writes README documentation
+  </Accordion>
+</AccordionGroup>
+
+## Subscription Management
+
+Autumn handles billing and subscriptions:
+
+### Subscription Tiers
+
+| Tier | Projects | Price | Status |
+|------|----------|-------|--------|
+| Free | 10 | $0/mo | `free` |
+| Pro Monthly | Unlimited | $29/mo | `active`/`trialing` |
+| Pro Yearly | Unlimited | $290/yr | `active`/`trialing` |
+
+### Integration Flow
+
+1. User clicks "Upgrade to Pro"
+2. Frontend calls `/api/autumn/checkout`
+3. Autumn creates checkout session with `stackUserId` in metadata
+4. User completes payment
+5. Autumn sends webhook to `/api/webhooks/autumn`
+6. Webhook updates Convex user record:
+   ```typescript
+   await convex.mutation(api.users.updateSubscription, {
+     stackUserId,
+     subscriptionStatus: "active",
+     projectLimit: -1  // Unlimited
+   });
+   ```
+
+## Error Tracking
+
+Sentry monitors errors and AI performance:
+
+```typescript
+// sentry.server.config.ts
+Sentry.init({
+  dsn: process.env.SENTRY_DSN,
+  tracesSampleRate: 1,
+  enableLogs: true,
+  integrations: [
+    Sentry.vercelAIIntegration,  // AI monitoring
+    Sentry.consoleLoggingIntegration()
+  ]
+});
+```
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Setup Guide" icon="code" href="/guides/setup">
+    Set up your development environment
+  </Card>
+  <Card title="Background Jobs" icon="webhook" href="/guides/background-jobs">
+    Learn about Trigger.dev integration
+  </Card>
+  <Card title="Custom Extensions" icon="puzzle-piece" href="/guides/custom-extensions">
+    Build CodeMirror extensions
+  </Card>
+  <Card title="Contributing" icon="code-pull-request" href="/guides/contributing">
+    Contribute to Polaris
+  </Card>
+</CardGroup>

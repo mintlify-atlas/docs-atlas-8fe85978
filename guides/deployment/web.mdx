@@ -1,0 +1,491 @@
+---
+title: Web Deployment
+description: Deploy Polaris IDE to production on Vercel
+icon: rocket
+---
+
+## Overview
+
+This guide covers deploying Polaris IDE to production using Vercel, Convex, and Trigger.dev.
+
+<Note>
+  Vercel is recommended due to its seamless Next.js integration and automatic deployments.
+</Note>
+
+## Prerequisites
+
+<CardGroup cols={2}>
+  <Card title="Vercel Account" icon="triangle">
+    Sign up at [vercel.com](https://vercel.com)
+  </Card>
+  <Card title="Production Services" icon="cloud">
+    - Convex production deployment
+    - Trigger.dev production project
+    - Stack Auth production project
+  </Card>
+</CardGroup>
+
+## Deployment Steps
+
+### 1. Prepare Convex Production Database
+
+<Steps>
+  <Step title="Create production deployment">
+    ```bash
+    npx convex deploy --prod
+    ```
+    
+    This creates a separate production database and provides a production URL.
+  </Step>
+  
+  <Step title="Note production URL">
+    Copy the URL shown (format: `https://your-deployment.convex.cloud`)
+  </Step>
+  
+  <Step title="Configure authentication">
+    Update `convex/auth.config.ts` to support both development and production:
+    
+    ```typescript
+    import { getConvexProvidersConfig } from "@stackframe/stack";
+    
+    export default {
+      providers: getConvexProvidersConfig({
+        projectId: process.env.NEXT_PUBLIC_STACK_PROJECT_ID!,
+      }),
+    };
+    ```
+  </Step>
+</Steps>
+
+### 2. Configure Trigger.dev Production
+
+<Steps>
+  <Step title="Create production environment">
+    1. Go to [trigger.dev](https://trigger.dev)
+    2. Navigate to your project
+    3. Create a "Production" environment
+    4. Copy the production API key
+  </Step>
+  
+  <Step title="Deploy tasks">
+    ```bash
+    npx trigger.dev deploy
+    ```
+    
+    This uploads your background tasks to Trigger.dev's infrastructure.
+  </Step>
+</Steps>
+
+### 3. Set Up Stack Auth Production
+
+<Steps>
+  <Step title="Create production project">
+    1. Go to [Stack Auth dashboard](https://stack-auth.com)
+    2. Create a new project or switch to production mode
+    3. Copy production keys
+  </Step>
+  
+  <Step title="Configure allowed domains">
+    Add your production domain to allowed origins:
+    - `https://your-app.vercel.app`
+    - `https://yourdomain.com` (if using custom domain)
+  </Step>
+  
+  <Step title="Set up Convex integration">
+    Configure Stack Auth to work with Convex production URL.
+  </Step>
+</Steps>
+
+### 4. Deploy to Vercel
+
+<Tabs>
+  <Tab title="Using Vercel CLI">
+    ```bash
+    # Install Vercel CLI
+    npm i -g vercel
+    
+    # Login to Vercel
+    vercel login
+    
+    # Deploy
+    vercel --prod
+    ```
+  </Tab>
+  
+  <Tab title="Using GitHub Integration">
+    <Steps>
+      <Step title="Connect repository">
+        1. Go to [vercel.com/new](https://vercel.com/new)
+        2. Import your GitHub repository
+        3. Select the Polaris project
+      </Step>
+      
+      <Step title="Configure build settings">
+        Vercel auto-detects Next.js. Override if needed:
+        
+        - **Framework**: Next.js
+        - **Build Command**: `npm run build`
+        - **Output Directory**: `.next`
+        - **Install Command**: `bun install` (from vercel.json)
+      </Step>
+      
+      <Step title="Add environment variables">
+        See [Environment Variables](#environment-variables) section below.
+      </Step>
+      
+      <Step title="Deploy">
+        Click "Deploy" - Vercel will build and deploy automatically.
+      </Step>
+    </Steps>
+  </Tab>
+  
+  <Tab title="Manual Upload">
+    ```bash
+    # Build locally
+    npm run build
+    
+    # Deploy build artifacts
+    vercel --prebuilt
+    ```
+  </Tab>
+</Tabs>
+
+### 5. Environment Variables
+
+Add these environment variables in Vercel dashboard:
+
+<AccordionGroup>
+  <Accordion title="Authentication (Required)" icon="lock">
+    ```bash
+    NEXT_PUBLIC_STACK_PUBLISHABLE_KEY=pk_prod_xxx
+    STACK_SECRET_KEY=sk_prod_xxx
+    ```
+  </Accordion>
+  
+  <Accordion title="Database (Required)" icon="database">
+    ```bash
+    NEXT_PUBLIC_CONVEX_URL=https://your-prod-deployment.convex.cloud
+    CONVEX_DEPLOYMENT=prod:your-deployment-name
+    POLARIS_CONVEX_INTERNAL_KEY=your_secure_random_string_prod
+    ```
+  </Accordion>
+  
+  <Accordion title="Background Jobs (Required)" icon="webhook">
+    ```bash
+    TRIGGER_SECRET_KEY=tr_prod_xxx
+    ```
+  </Accordion>
+  
+  <Accordion title="AI Providers (At least one required)" icon="sparkles">
+    ```bash
+    # Claude (Recommended)
+    ANTHROPIC_API_KEY=sk-ant-xxx
+    
+    # Or Gemini (Free alternative)
+    GOOGLE_GENERATIVE_AI_API_KEY=xxx
+    ```
+  </Accordion>
+  
+  <Accordion title="Optional Services" icon="ellipsis">
+    ```bash
+    # Sentry - Error tracking
+    SENTRY_DSN=https://xxx@xxx.ingest.sentry.io/xxx
+    
+    # Firecrawl - Documentation scraping
+    FIRECRAWL_API_KEY=fc-xxx
+    
+    # Autumn - Subscription billing
+    AUTUMN_SECRET_KEY=sk_live_xxx
+    AUTUMN_API_URL=https://api.autumncollective.com
+    NEXT_PUBLIC_AUTUMN_PRO_MONTHLY_PRODUCT_ID=prod_xxx
+    NEXT_PUBLIC_AUTUMN_PRO_YEARLY_PRODUCT_ID=prod_xxx
+    ```
+  </Accordion>
+  
+  <Accordion title="Build Configuration" icon="gear">
+    ```bash
+    # Node.js version
+    NODE_VERSION=20
+    
+    # Enable standalone output for optimized builds
+    NEXT_BUILD_STANDALONE=true
+    ```
+  </Accordion>
+</AccordionGroup>
+
+<Warning>
+  Never commit production secrets to Git. Use Vercel's environment variable dashboard.
+</Warning>
+
+### 6. Configure Custom Domain (Optional)
+
+<Steps>
+  <Step title="Add domain in Vercel">
+    1. Go to Project Settings → Domains
+    2. Add your domain (e.g., `polaris-ide.com`)
+    3. Follow DNS configuration instructions
+  </Step>
+  
+  <Step title="Update Stack Auth">
+    Add custom domain to Stack Auth allowed origins
+  </Step>
+  
+  <Step title="Update environment variables">
+    If using domain-specific configs, update:
+    - `NEXT_PUBLIC_APP_URL`
+    - Any hardcoded URLs in code
+  </Step>
+</Steps>
+
+## Post-Deployment
+
+### Verify Deployment
+
+<Checklist>
+  - [ ] Application loads at production URL
+  - [ ] Authentication works (Stack Auth)
+  - [ ] Database queries succeed (Convex)
+  - [ ] AI features functional (Claude/Gemini)
+  - [ ] Background jobs process (Trigger.dev)
+  - [ ] File operations work
+  - [ ] Error tracking active (Sentry)
+</Checklist>
+
+### Monitor Performance
+
+<CardGroup cols={2}>
+  <Card title="Vercel Analytics" icon="chart-line">
+    Monitor Core Web Vitals and performance metrics in Vercel dashboard
+  </Card>
+  
+  <Card title="Sentry" icon="bug">
+    Track errors, performance issues, and AI monitoring
+  </Card>
+  
+  <Card title="Convex Dashboard" icon="database">
+    Monitor database queries, function calls, and real-time connections
+  </Card>
+  
+  <Card title="Trigger.dev" icon="webhook">
+    Track background job executions and failures
+  </Card>
+</CardGroup>
+
+### Set Up Monitoring
+
+<Tabs>
+  <Tab title="Uptime Monitoring">
+    Use services like:
+    - [Uptime Robot](https://uptimerobot.com)
+    - [Pingdom](https://www.pingdom.com)
+    - [Better Uptime](https://betteruptime.com)
+    
+    Monitor endpoints:
+    - `/` - Homepage
+    - `/api/health` - Health check (if implemented)
+  </Tab>
+  
+  <Tab title="Error Alerts">
+    Configure Sentry alerts:
+    ```typescript
+    // sentry.server.config.ts
+    Sentry.init({
+      dsn: process.env.SENTRY_DSN,
+      environment: process.env.VERCEL_ENV || 'production',
+      tracesSampleRate: 0.1, // Lower in production
+      beforeSend(event, hint) {
+        // Filter out noise
+        if (event.exception) {
+          // Send to alerting channel
+        }
+        return event;
+      },
+    });
+    ```
+  </Tab>
+  
+  <Tab title="Performance Tracking">
+    Monitor key metrics:
+    - Time to First Byte (TTFB)
+    - First Contentful Paint (FCP)
+    - Largest Contentful Paint (LCP)
+    - Cumulative Layout Shift (CLS)
+    - First Input Delay (FID)
+  </Tab>
+</Tabs>
+
+## CI/CD Pipeline
+
+### Automatic Deployments
+
+Vercel automatically deploys:
+- **Production**: Pushes to `main` branch
+- **Preview**: Pull requests and feature branches
+
+### Custom Build Process
+
+Add `vercel.json` for custom configuration:
+
+```json vercel.json
+{
+  "installCommand": "bun install",
+  "buildCommand": "bun run build",
+  "framework": "nextjs",
+  "regions": ["iad1"],
+  "env": {
+    "NODE_VERSION": "20"
+  }
+}
+```
+
+### Pre-deployment Checks
+
+Create GitHub Actions workflow:
+
+```yaml .github/workflows/ci.yml
+name: CI
+
+on: [push, pull_request]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v3
+      - uses: actions/setup-node@v3
+        with:
+          node-version: 20
+      
+      - name: Install dependencies
+        run: npm ci
+      
+      - name: Run linter
+        run: npm run lint
+      
+      - name: Type check
+        run: npx tsc --noEmit
+      
+      - name: Run tests
+        run: npm test
+      
+      - name: Build
+        run: npm run build
+```
+
+## Scaling Considerations
+
+<AccordionGroup>
+  <Accordion title="Database Scaling" icon="database">
+    Convex scales automatically, but consider:
+    - Index optimization for large datasets
+    - Query pagination for large result sets
+    - Archiving old conversations/messages
+  </Accordion>
+  
+  <Accordion title="Background Jobs" icon="webhook">
+    Trigger.dev handles scaling, but:
+    - Set appropriate concurrency limits
+    - Use queues for high-volume tasks
+    - Monitor job execution times
+  </Accordion>
+  
+  <Accordion title="Static Assets" icon="image">
+    - Use Vercel's CDN for static files
+    - Optimize images with next/image
+    - Implement lazy loading
+  </Accordion>
+  
+  <Accordion title="API Rate Limits" icon="gauge">
+    Monitor and implement rate limiting:
+    - AI API calls (Claude/Gemini)
+    - Convex function calls
+    - Trigger.dev job invocations
+  </Accordion>
+</AccordionGroup>
+
+## Rollback Strategy
+
+<Steps>
+  <Step title="Identify issue">
+    Use Sentry and Vercel logs to diagnose the problem
+  </Step>
+  
+  <Step title="Instant rollback">
+    In Vercel dashboard:
+    1. Go to Deployments
+    2. Find last working deployment
+    3. Click "..." → "Promote to Production"
+  </Step>
+  
+  <Step title="Or revert Git commit">
+    ```bash
+    git revert HEAD
+    git push origin main
+    ```
+  </Step>
+  
+  <Step title="Verify rollback">
+    Test critical functionality after rollback
+  </Step>
+</Steps>
+
+## Troubleshooting
+
+<AccordionGroup>
+  <Accordion title="Build failures" icon="circle-xmark">
+    **Issue**: Build fails on Vercel
+    
+    **Solutions**:
+    1. Check build logs in Vercel dashboard
+    2. Verify all environment variables are set
+    3. Test build locally: `npm run build`
+    4. Check Node.js version compatibility
+  </Accordion>
+  
+  <Accordion title="Authentication errors" icon="lock">
+    **Issue**: Users can't sign in
+    
+    **Solutions**:
+    1. Verify Stack Auth production keys
+    2. Check allowed domains in Stack Auth dashboard
+    3. Ensure `NEXT_PUBLIC_STACK_PUBLISHABLE_KEY` is set
+    4. Check browser console for CORS errors
+  </Accordion>
+  
+  <Accordion title="Database connection issues" icon="database">
+    **Issue**: Convex queries fail
+    
+    **Solutions**:
+    1. Verify `NEXT_PUBLIC_CONVEX_URL` is correct
+    2. Check Convex deployment status
+    3. Ensure auth integration is configured
+    4. Test queries in Convex dashboard
+  </Accordion>
+  
+  <Accordion title="Background jobs not running" icon="webhook">
+    **Issue**: Trigger.dev tasks don't execute
+    
+    **Solutions**:
+    1. Verify `TRIGGER_SECRET_KEY` is set
+    2. Check task deployment: `npx trigger.dev deploy`
+    3. Monitor Trigger.dev dashboard for errors
+    4. Ensure webhook endpoints are accessible
+  </Accordion>
+</AccordionGroup>
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Electron Deployment" icon="desktop" href="/guides/deployment/electron">
+    Build and distribute desktop app
+  </Card>
+  <Card title="Error Tracking" icon="bug" href="/guides/error-tracking">
+    Set up comprehensive error monitoring
+  </Card>
+  <Card title="Architecture" icon="diagram-project" href="/guides/architecture">
+    Understand the system design
+  </Card>
+  <Card title="Contributing" icon="code-pull-request" href="/guides/contributing">
+    Contribute improvements
+  </Card>
+</CardGroup>

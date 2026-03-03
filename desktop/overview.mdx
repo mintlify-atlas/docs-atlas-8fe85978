@@ -1,0 +1,166 @@
+---
+title: Desktop App Overview
+description: Run Polaris IDE as a native desktop application with enhanced performance and offline capabilities
+icon: desktop
+---
+
+## Introduction
+
+Polaris IDE is available as a native desktop application built with Electron, providing a seamless development experience across Windows, macOS, and Linux platforms. The desktop app combines the power of a cloud IDE with the benefits of native desktop integration.
+
+## Why Use the Desktop App?
+
+The desktop version offers several advantages over the web-based IDE:
+
+<CardGroup cols={2}>
+  <Card title="Native Performance" icon="gauge-high">
+    Direct access to system resources for faster file operations and better editor responsiveness
+  </Card>
+  
+  <Card title="Local File System" icon="folder-open">
+    Work directly with files on your computer without uploading to the cloud
+  </Card>
+  
+  <Card title="Offline Capabilities" icon="wifi-slash">
+    Continue coding even when internet connectivity is limited (some features require online access)
+  </Card>
+  
+  <Card title="Auto-Updates" icon="rotate">
+    Automatic updates ensure you always have the latest features and security patches
+  </Card>
+  
+  <Card title="System Integration" icon="link">
+    Native file dialogs, notifications, and system tray integration
+  </Card>
+  
+  <Card title="Enhanced Security" icon="shield">
+    Sandboxed architecture with context isolation for maximum security
+  </Card>
+</CardGroup>
+
+## Platform Support
+
+Polaris IDE desktop app is available for all major operating systems:
+
+### Windows
+- **Minimum Version:** Windows 10 or later
+- **Architecture:** x64 (64-bit)
+- **Installer Format:** NSIS installer (.exe)
+- **Features:** Desktop shortcuts, Start Menu integration, auto-update support
+
+### macOS
+- **Minimum Version:** macOS 10.15 (Catalina) or later
+- **Architecture:** x64 and ARM64 (Apple Silicon)
+- **Installer Format:** DMG (.dmg)
+- **Features:** App Store-ready, native menu bar, auto-update support
+
+### Linux
+- **Supported Distributions:** Ubuntu 18.04+, Debian 10+, Fedora 32+, and other modern distributions
+- **Architecture:** x64 (64-bit)
+- **Installer Formats:** AppImage, .deb (Debian/Ubuntu), .rpm (Fedora/RedHat)
+- **Features:** Desktop file integration, auto-update support
+
+## Architecture
+
+The desktop app uses a hybrid architecture combining Electron with Next.js:
+
+```mermaid
+graph TB
+    A[Electron Main Process] --> B[Next.js Server]
+    A --> C[Browser Window]
+    C --> B
+    B --> D[Convex Database]
+    A --> E[IPC Handlers]
+    E --> F[File System]
+    E --> G[Native Dialogs]
+    E --> H[Notifications]
+```
+
+### Key Components
+
+<Steps>
+  <Step title="Main Process">
+    Manages application lifecycle, window creation, and native integrations
+    
+    **File:** `electron/main/index.ts:1`
+  </Step>
+  
+  <Step title="Next.js Server">
+    Runs a standalone Next.js server for the IDE interface
+    
+    **File:** `electron/main/server-manager.ts:1`
+  </Step>
+  
+  <Step title="Renderer Process">
+    Displays the UI in a Chromium-based browser window
+    
+    **File:** `electron/main/window-manager.ts:1`
+  </Step>
+  
+  <Step title="Preload Scripts">
+    Secure bridge between main and renderer processes using IPC
+    
+    **File:** `electron/preload/index.ts:1`
+  </Step>
+</Steps>
+
+## Feature Comparison
+
+| Feature | Web App | Desktop App |
+|---------|---------|-------------|
+| **File System Access** | WebContainer only | Full local access |
+| **Offline Mode** | ❌ No | ✅ Limited support |
+| **Auto-Updates** | Automatic | ✅ Built-in updater |
+| **Native Notifications** | Browser notifications | ✅ System notifications |
+| **File Dialogs** | Browser pickers | ✅ Native dialogs |
+| **Performance** | Good | ✅ Excellent |
+| **Installation** | None required | ✅ One-time install |
+| **Cross-Platform** | ✅ Any modern browser | ✅ Windows/macOS/Linux |
+
+## Security Features
+
+The desktop app implements multiple security layers:
+
+<AccordionGroup>
+  <Accordion title="Context Isolation">
+    The renderer process runs in an isolated context, preventing direct access to Node.js APIs. All communication happens through a secure IPC bridge.
+    
+    ```typescript
+    webPreferences: {
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: false
+    }
+    ```
+  </Accordion>
+  
+  <Accordion title="Path Safety Checks">
+    File system operations validate paths to prevent access to sensitive system directories.
+    
+    **Forbidden paths include:**
+    - Windows: `C:\Windows`, `C:\Program Files`, `C:\ProgramData`
+    - Linux/macOS: `/etc`, `/sys`, `/proc`, `/root`, `/boot`, `/dev`, `/var`, `/usr`
+    
+    **File:** `electron/main/ipc/file-system.ts:15`
+  </Accordion>
+  
+  <Accordion title="Content Security Policy">
+    Strict CSP prevents loading of untrusted resources and execution of inline scripts.
+  </Accordion>
+  
+  <Accordion title="Secure Updates">
+    Auto-updates use code signing and HTTPS to ensure integrity and authenticity.
+  </Accordion>
+</AccordionGroup>
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Installation" icon="download" href="/desktop/installation">
+    Download and install the desktop app
+  </Card>
+  
+  <Card title="Desktop Features" icon="star" href="/desktop/features">
+    Explore desktop-specific features
+  </Card>
+</CardGroup>

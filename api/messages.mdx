@@ -1,0 +1,414 @@
+---
+title: "Messages API"
+description: "Send messages and interact with AI conversations"
+---
+
+## Overview
+
+The Messages API enables AI-powered conversations within projects. Send natural language messages and receive AI responses with tool calling capabilities.
+
+## Send Message
+
+<ParamField path="/api/messages" type="POST">
+  Send a message to the AI assistant in a conversation
+</ParamField>
+
+### Request Body
+
+<ParamField body="conversationId" type="string" required>
+  The ID of the conversation to send the message to
+</ParamField>
+
+<ParamField body="message" type="string" required>
+  The message content from the user
+</ParamField>
+
+### Response
+
+<ResponseField name="success" type="boolean">
+  Always `true` on successful message creation
+</ResponseField>
+
+<ResponseField name="runId" type="string">
+  The Trigger.dev background job run ID for tracking message processing
+</ResponseField>
+
+<ResponseField name="messageId" type="string">
+  The ID of the created assistant message (initially empty, populated asynchronously)
+</ResponseField>
+
+### Example Request
+
+```bash cURL
+curl -X POST https://your-domain.com/api/messages \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer YOUR_JWT_TOKEN" \
+  -d '{
+    "conversationId": "k17a8b9c0d1e2f3g4h5i6j7",
+    "message": "Create a React component for a todo list"
+  }'
+```
+
+```javascript JavaScript
+const response = await fetch('/api/messages', {
+  method: 'POST',
+  headers: {
+    'Content-Type': 'application/json',
+    'Authorization': `Bearer ${token}`
+  },
+  body: JSON.stringify({ 
+    conversationId: 'k17a8b9c0d1e2f3g4h5i6j7',
+    message: 'Create a React component for a todo list'
+  })
+});
+
+const { messageId, runId } = await response.json();
+```
+
+### Example Response
+
+```json Success
+{
+  "success": true,
+  "runId": "run_1234567890abcdef",
+  "messageId": "k27b9c1d2e3f4g5h6i7j8k9"
+}
+```
+
+```json Conversation Not Found
+{
+  "error": "Conversation not found"
+}
+```
+
+```json Already Processing
+{
+  "error": "A message is already being processed",
+  "messageId": "k27b9c1d2e3f4g5h6i7j8k9"
+}
+```
+
+### Error Codes
+
+- `400` - Invalid request body
+- `401` - Unauthorized
+- `404` - Conversation not found
+- `409` - Another message is already being processed
+- `500` - Internal server error
+
+<Info>
+  Messages are processed asynchronously via Trigger.dev background jobs. The response is immediate, but the AI response is populated over time. Use Convex real-time queries to watch for updates.
+</Info>
+
+---
+
+## Cancel Message
+
+<ParamField path="/api/messages" type="DELETE">
+  Cancel a message that is currently being processed
+</ParamField>
+
+### Request Body
+
+<ParamField body="messageId" type="string" required>
+  The ID of the message to cancel
+</ParamField>
+
+### Response
+
+<ResponseField name="success" type="boolean">
+  Always `true` on successful cancellation
+</ResponseField>
+
+### Example Request
+
+```bash cURL
+curl -X DELETE https://your-domain.com/api/messages \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer YOUR_JWT_TOKEN" \
+  -d '{"messageId": "k27b9c1d2e3f4g5h6i7j8k9"}'
+```
+
+```javascript JavaScript
+const response = await fetch('/api/messages', {
+  method: 'DELETE',
+  headers: {
+    'Content-Type': 'application/json',
+    'Authorization': `Bearer ${token}`
+  },
+  body: JSON.stringify({ 
+    messageId: 'k27b9c1d2e3f4g5h6i7j8k9'
+  })
+});
+
+const { success } = await response.json();
+```
+
+### Example Response
+
+```json Success
+{
+  "success": true
+}
+```
+
+### Error Codes
+
+- `400` - Invalid request body
+- `401` - Unauthorized
+- `500` - Internal server error
+
+<Warning>
+  Canceling a message stops the background job and marks the message as "cancelled". This cannot be undone.
+</Warning>
+
+---
+
+## Message Schema
+
+Messages in Polaris IDE follow this structure:
+
+```typescript
+messages: {
+  _id: Id<"messages">,
+  conversationId: Id<"conversations">,
+  projectId: Id<"projects">,
+  role: "user" | "assistant",
+  content: string,
+  status?: "processing" | "completed" | "cancelled" | "failed",
+  triggerRunId?: string,
+  toolCalls?: Array<{
+    id: string,
+    name: string,
+    args: any,
+    result?: any
+  }>
+}
+```
+
+## Message Lifecycle
+
+1. **User sends message** via `POST /api/messages`
+2. **User message created** with `role: "user"`
+3. **Assistant message created** with `role: "assistant"`, `content: ""`, `status: "processing"`
+4. **Background job triggered** via Trigger.dev
+5. **AI processes message** and updates content in real-time
+6. **Tool calls executed** (if AI requests file operations, etc.)
+7. **Message completed** with `status: "completed"`
+
+## Message Status
+
+| Status | Description |
+|--------|-------------|
+| `processing` | AI is currently generating the response |
+| `completed` | Response has been fully generated |
+| `cancelled` | User cancelled the message |
+| `failed` | An error occurred during processing |
+
+## Tool Calling
+
+AI messages can include tool calls for file operations:
+
+```typescript Example Tool Call
+{
+  "_id": "k27b9c1d2e3f4g5h6i7j8k9",
+  "role": "assistant",
+  "content": "I'll create a React component for you.",
+  "status": "completed",
+  "toolCalls": [
+    {
+      "id": "call_123",
+      "name": "write_file",
+      "args": {
+        "path": "src/components/TodoList.jsx",
+        "content": "import React from 'react';\n\nexport default function TodoList() { ... }"
+      },
+      "result": {
+        "success": true,
+        "fileId": "k37c1d2e3f4g5h6i7j8k9l0"
+      }
+    }
+  ]
+}
+```
+
+## Streaming Responses
+
+<Note>
+  While messages are processed asynchronously, the frontend uses Convex real-time subscriptions to receive updates as the AI generates content. This provides a streaming-like experience without server-sent events.
+</Note>
+
+### Watch Message Updates
+
+```javascript React Example
+import { useQuery } from 'convex/react';
+import { api } from './convex/_generated/api';
+
+function ConversationView({ conversationId }) {
+  const messages = useQuery(api.messages.getMessages, { conversationId });
+  
+  return (
+    <div>
+      {messages?.map(msg => (
+        <div key={msg._id} className={msg.role}>
+          <p>{msg.content}</p>
+          {msg.status === 'processing' && <span>Typing...</span>}
+          
+          {/* Show tool calls */}
+          {msg.toolCalls?.map(tool => (
+            <div key={tool.id}>
+              <code>{tool.name}({JSON.stringify(tool.args)})</code>
+            </div>
+          ))}
+        </div>
+      ))}
+    </div>
+  );
+}
+```
+
+## Conversations
+
+Conversations are containers for messages:
+
+```typescript
+conversations: {
+  _id: Id<"conversations">,
+  projectId: Id<"projects">,
+  title: string,
+  updatedAt: number
+}
+```
+
+### Create Conversation
+
+Use Convex mutation to create a conversation:
+
+```javascript JavaScript
+import { useMutation } from 'convex/react';
+import { api } from './convex/_generated/api';
+
+function MyComponent({ projectId }) {
+  const createConversation = useMutation(api.conversations.create);
+  
+  const handleNewChat = async () => {
+    const conversationId = await createConversation({
+      projectId,
+      title: 'New Conversation'
+    });
+  };
+}
+```
+
+### Get Conversations
+
+```javascript JavaScript
+import { useQuery } from 'convex/react';
+import { api } from './convex/_generated/api';
+
+function ConversationList({ projectId }) {
+  const conversations = useQuery(
+    api.conversations.getConversations, 
+    { projectId }
+  );
+  
+  return (
+    <ul>
+      {conversations?.map(conv => (
+        <li key={conv._id}>{conv.title}</li>
+      ))}
+    </ul>
+  );
+}
+```
+
+## Complete Example
+
+```javascript Complete Conversation Flow
+import { useMutation, useQuery } from 'convex/react';
+import { api } from './convex/_generated/api';
+import { useState } from 'react';
+
+function AIConversation({ projectId }) {
+  const [message, setMessage] = useState('');
+  const [conversationId, setConversationId] = useState(null);
+  
+  const createConversation = useMutation(api.conversations.create);
+  const messages = useQuery(
+    api.messages.getMessages, 
+    conversationId ? { conversationId } : 'skip'
+  );
+  
+  // Send message via API
+  const sendMessage = async () => {
+    // Create conversation if needed
+    let convId = conversationId;
+    if (!convId) {
+      convId = await createConversation({
+        projectId,
+        title: 'New Chat'
+      });
+      setConversationId(convId);
+    }
+    
+    // Send message
+    const response = await fetch('/api/messages', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${token}`
+      },
+      body: JSON.stringify({ 
+        conversationId: convId,
+        message
+      })
+    });
+    
+    setMessage('');
+  };
+  
+  return (
+    <div>
+      {/* Messages */}
+      <div className="messages">
+        {messages?.map(msg => (
+          <div key={msg._id} className={msg.role}>
+            <p>{msg.content}</p>
+            {msg.status === 'processing' && <span>...</span>}
+          </div>
+        ))}
+      </div>
+      
+      {/* Input */}
+      <div>
+        <input 
+          value={message}
+          onChange={(e) => setMessage(e.target.value)}
+          placeholder="Ask AI anything..."
+        />
+        <button onClick={sendMessage}>Send</button>
+      </div>
+    </div>
+  );
+}
+```
+
+## AI Providers
+
+Polaris IDE supports multiple AI providers with automatic fallback:
+
+1. **Primary**: Anthropic Claude Sonnet 4 (via `ANTHROPIC_API_KEY`)
+2. **Fallback**: Google Gemini 2.0 Flash (via `GOOGLE_GENERATIVE_AI_API_KEY`)
+
+The system automatically falls back to Gemini if Claude is unavailable.
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="AI Suggestions" icon="wand-magic-sparkles" href="/api/suggestions">
+    Learn about code suggestions and quick edit
+  </Card>
+  <Card title="Projects API" icon="folder" href="/api/projects">
+    Manage projects and files
+  </Card>
+</CardGroup>

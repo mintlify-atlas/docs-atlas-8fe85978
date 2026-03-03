@@ -1,0 +1,166 @@
+---
+title: 'Database Schema'
+description: 'Overview of the Convex database schema for Polaris IDE'
+---
+
+## Overview
+
+Polaris IDE uses [Convex](https://convex.dev) as its real-time database. The schema defines five main tables that handle user management, project storage, file systems, conversations, and AI-generated events.
+
+## Schema Constants
+
+<ResponseField name="FREE_PROJECT_LIMIT" type="number" default="10">
+  Maximum number of projects allowed for free tier users
+</ResponseField>
+
+<ResponseField name="TRIAL_DAYS" type="number" default="7">
+  Number of days for pro tier trial period
+</ResponseField>
+
+## Tables Overview
+
+### Users
+Stores user authentication data, subscription status, and project limits. See [Users Table](/api/database/users) for details.
+
+**Indexes:**
+- `by_stack_user` - Query users by Stack Auth user ID
+- `by_clerk` - Legacy index for Clerk migration period
+- `by_autumn_customer` - Query users by Autumn billing customer ID
+
+### Projects
+Manages user projects with import/export status tracking. See [Projects Table](/api/database/projects) for details.
+
+**Indexes:**
+- `by_owner` - Query projects by owner's Stack Auth ID
+- `by_user` - Query projects by Convex user document ID
+
+### Files
+Hierarchical file system with support for text files and binary storage. See [Files Table](/api/database/files) for details.
+
+**Indexes:**
+- `by_project` - Query all files in a project
+- `by_parent` - Query children of a folder
+- `by_project_parent` - Composite index for folder contents
+
+### Conversations
+Chat conversations linked to projects for AI interactions.
+
+**Indexes:**
+- `by_project` - Query all conversations in a project
+
+### Messages
+Individual chat messages with AI tool call tracking.
+
+**Indexes:**
+- `by_conversation` - Query messages in a conversation
+- `by_project_status` - Query messages by project and status
+
+### Generation Events
+Tracks AI code generation events with timestamps.
+
+**Indexes:**
+- `by_project_created_at` - Query events chronologically per project
+
+## Relationships Diagram
+
+```
+┌─────────────┐
+│   Users     │
+│ stackUserId │
+└──────┬──────┘
+       │
+       │ ownerId
+       │
+┌──────▼──────┐
+│  Projects   │
+│   userId    │──────┐
+└──────┬──────┘      │
+       │             │
+       │ projectId   │ projectId
+       │             │
+┌──────▼──────┐  ┌───▼────────────┐
+│   Files     │  │ Conversations  │
+│  parentId   │  └───┬────────────┘
+└─────────────┘      │
+                     │ conversationId
+                     │
+                ┌────▼─────────┐
+                │   Messages   │
+                │  toolCalls   │
+                └──────────────┘
+
+┌─────────────────┐
+│ Generation      │
+│ Events          │
+│ projectId       │
+└─────────────────┘
+```
+
+## Schema Definition
+
+The complete schema is defined in `convex/schema.ts`:
+
+```typescript
+import { defineSchema, defineTable } from "convex/server";
+import { v } from "convex/values";
+
+export const FREE_PROJECT_LIMIT = 10;
+export const TRIAL_DAYS = 7;
+
+export default defineSchema({
+  users: defineTable({ /* ... */ })
+    .index("by_stack_user", ["stackUserId"])
+    .index("by_clerk", ["clerkId"])
+    .index("by_autumn_customer", ["autumnCustomerId"]),
+  
+  projects: defineTable({ /* ... */ })
+    .index("by_owner", ["ownerId"])
+    .index("by_user", ["userId"]),
+  
+  files: defineTable({ /* ... */ })
+    .index("by_project", ["projectId"])
+    .index("by_parent", ["parentId"])
+    .index("by_project_parent", ["projectId", "parentId"]),
+  
+  conversations: defineTable({ /* ... */ })
+    .index("by_project", ["projectId"]),
+  
+  messages: defineTable({ /* ... */ })
+    .index("by_conversation", ["conversationId"])
+    .index("by_project_status", ["projectId", "status"]),
+  
+  generationEvents: defineTable({ /* ... */ })
+    .index("by_project_created_at", ["projectId", "createdAt"]),
+});
+```
+
+## Authentication
+
+All database operations require authentication via Stack Auth:
+
+```typescript
+import { verifyAuth } from './auth';
+
+export const myQuery = query({
+  args: {},
+  handler: async (ctx) => {
+    const identity = await verifyAuth(ctx);
+    // identity.subject contains the Stack Auth user ID
+    // ...
+  },
+});
+```
+
+## Best Practices
+
+<Warning>
+  Always use `verifyAuth()` at the start of every query and mutation to ensure proper authentication.
+</Warning>
+
+<Tip>
+  Leverage database indexes for efficient queries. Use composite indexes like `by_project_parent` for common query patterns.
+</Tip>
+
+<Note>
+  The `clerkId` field in users table is legacy and maintained only during the migration period from Clerk to Stack Auth.
+</Note>

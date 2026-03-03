@@ -1,0 +1,236 @@
+---
+title: "Authentication"
+description: "Authenticate API requests with Stack Auth JWT tokens"
+---
+
+## Overview
+
+Polaris IDE uses [Stack Auth](https://stack-auth.com) for authentication. All API requests must include a valid JWT token in the `Authorization` header.
+
+## Authentication Flow
+
+1. User signs in via Stack Auth (frontend)
+2. Stack Auth issues a JWT access token
+3. Frontend includes token in API requests
+4. Backend validates token and extracts user identity
+
+## Getting Your Access Token
+
+### From the Frontend
+
+If you're building a frontend application, use the Stack Auth SDK:
+
+```javascript JavaScript
+import { useUser } from '@stackframe/stack';
+
+const YourComponent = () => {
+  const user = useUser();
+  
+  // Get access token
+  const token = await user.getAuthJson().then(auth => auth.accessToken);
+  
+  // Use token in API request
+  const response = await fetch('/api/projects/create', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Authorization': `Bearer ${token}`
+    },
+    body: JSON.stringify({ name: 'My Project' })
+  });
+};
+```
+
+### For Testing (Development Only)
+
+During development, you can obtain a token from the browser:
+
+1. Open your Polaris IDE instance
+2. Open browser DevTools (F12)
+3. Run in console:
+
+```javascript
+// Get the current user's token
+const token = await window.__STACK__.user.getAuthJson().then(auth => auth.accessToken);
+console.log(token);
+```
+
+<Warning>
+  Never hardcode tokens in production code. Always obtain them dynamically from Stack Auth.
+</Warning>
+
+## Making Authenticated Requests
+
+Include the JWT token in the `Authorization` header:
+
+```bash cURL
+curl -X POST https://your-domain.com/api/projects/create \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer YOUR_JWT_TOKEN" \
+  -d '{"name": "My New Project"}'
+```
+
+```javascript Fetch API
+const response = await fetch('/api/projects/create', {
+  method: 'POST',
+  headers: {
+    'Content-Type': 'application/json',
+    'Authorization': `Bearer ${token}`
+  },
+  body: JSON.stringify({ name: 'My Project' })
+});
+
+const data = await response.json();
+```
+
+```python Python
+import requests
+
+headers = {
+    'Content-Type': 'application/json',
+    'Authorization': f'Bearer {token}'
+}
+
+response = requests.post(
+    'https://your-domain.com/api/projects/create',
+    headers=headers,
+    json={'name': 'My Project'}
+)
+
+data = response.json()
+```
+
+## Authentication Errors
+
+### 401 Unauthorized
+
+Returned when the token is missing, invalid, or expired:
+
+```json
+{
+  "error": "Unauthorized"
+}
+```
+
+**Common causes:**
+
+- Missing `Authorization` header
+- Invalid or expired JWT token
+- Token not properly formatted (should be `Bearer TOKEN`)
+
+**Solution:**
+
+- Ensure the token is included in the header
+- Obtain a fresh token from Stack Auth
+- Check token format
+
+### 403 Forbidden
+
+Returned when authenticated but lacking permissions:
+
+```json
+{
+  "error": "GitHub not connected. Please connect GitHub in your account settings."
+}
+```
+
+Or when project limits are reached:
+
+```json
+{
+  "error": "Project limit reached. Please upgrade to Pro for unlimited projects.",
+  "currentUsage": 10,
+  "limit": 10,
+  "allowed": false
+}
+```
+
+## Environment Configuration
+
+For self-hosted instances, configure Stack Auth in your environment:
+
+```bash .env
+# Stack Auth
+NEXT_PUBLIC_STACK_PUBLISHABLE_KEY=your_publishable_key
+STACK_SECRET_KEY=your_secret_key
+```
+
+## Backend Implementation
+
+If you're building integrations or want to understand how authentication works internally:
+
+### requireAuth() Helper
+
+All API routes use the `requireAuth()` helper from `src/lib/stack-auth-api.ts`:
+
+```typescript
+import { requireAuth } from '@/lib/stack-auth-api';
+
+export async function POST(request: Request) {
+  const { user, userId, response } = await requireAuth();
+  
+  // If not authenticated, return early
+  if (!user) {
+    return response; // Returns 401 error
+  }
+  
+  // User is authenticated, proceed with logic
+  // userId contains the Stack Auth user ID
+}
+```
+
+### Token Validation
+
+Stack Auth validates tokens automatically. The `requireAuth()` function:
+
+1. Extracts the JWT from the `Authorization` header
+2. Validates the token signature and expiration
+3. Returns user object with ID and metadata
+4. Returns 401 error response if invalid
+
+## Security Best Practices
+
+<AccordionGroup>
+  <Accordion title="Use HTTPS in Production">
+    Always use HTTPS to prevent token interception. Never send tokens over unencrypted HTTP connections.
+  </Accordion>
+  
+  <Accordion title="Never Commit Tokens">
+    Never hardcode or commit tokens to version control. Use environment variables and secure secret management.
+  </Accordion>
+  
+  <Accordion title="Rotate Tokens Regularly">
+    JWT tokens have expiration times. Implement token refresh logic in your application.
+  </Accordion>
+  
+  <Accordion title="Validate on Every Request">
+    Always validate tokens server-side. Never trust client-side validation alone.
+  </Accordion>
+</AccordionGroup>
+
+## Migration from Clerk
+
+<Note>
+  Polaris IDE was migrated from Clerk to Stack Auth. If you're maintaining an older version, update to use Stack Auth for better integration.
+</Note>
+
+The database schema still maintains `clerkId` for backward compatibility during migration:
+
+```typescript
+users: defineTable({
+  stackUserId: v.string(),      // Current - Stack Auth ID
+  clerkId: v.optional(v.string()), // Legacy - for migration
+  // ...
+})
+```
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Projects API" icon="folder" href="/api/projects">
+    Start creating projects
+  </Card>
+  <Card title="Messages API" icon="message" href="/api/messages">
+    Send AI conversation messages
+  </Card>
+</CardGroup>

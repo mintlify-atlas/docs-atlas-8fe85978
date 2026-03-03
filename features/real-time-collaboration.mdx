@@ -1,0 +1,439 @@
+---
+title: Real-Time Collaboration
+description: Seamless multi-user collaboration powered by Convex real-time database
+---
+
+## Overview
+
+Polaris IDE uses **Convex** as its real-time database backend, enabling instant synchronization of all project changes across multiple users and sessions.
+
+<CardGroup cols={3}>
+  <Card title="Instant Sync" icon="bolt">
+    Changes appear in real-time across all connected clients
+  </Card>
+  <Card title="Optimistic UI" icon="rabbit-running">
+    Local updates show immediately, then sync to server
+  </Card>
+  <Card title="Conflict-Free" icon="shield-check">
+    Automatic conflict resolution with last-write-wins
+  </Card>
+</CardGroup>
+
+## How It Works
+
+Convex provides a reactive database that automatically pushes updates to all subscribed clients:
+
+```typescript
+import { useQuery, useMutation } from "convex/react";
+import { api } from "../../../convex/_generated/api";
+
+// Subscribe to real-time updates
+const files = useQuery(api.files.getFiles, { projectId });
+
+// Files automatically update when ANY user makes changes
+```
+
+<Info>
+  You don't need to write any sync logic - Convex handles all real-time updates automatically!
+</Info>
+
+## Real-Time Features
+
+### File Synchronization
+
+When one user edits a file, all other users see the changes:
+
+<Steps>
+  <Step title="User A Edits File">
+    Types code in the editor, triggering auto-save after 1.5s
+  </Step>
+  <Step title="Mutation Executes">
+    Convex mutation updates the file in the database
+  </Step>
+  <Step title="Push to Subscribers">
+    Convex broadcasts the change to all subscribed clients
+  </Step>
+  <Step title="User B Sees Update">
+    File content updates automatically in User B's editor
+  </Step>
+</Steps>
+
+```typescript
+// From use-files.ts
+export const useFile = (fileId: Id<"files"> | null) => {
+  return useQuery(api.files.getFile, fileId ? { id: fileId } : "skip");
+};
+
+// Automatically re-runs when file changes in database
+```
+
+### Project Updates
+
+Project-level changes (name, settings) sync instantly:
+
+```typescript
+const project = useProject(projectId);
+
+// Automatically updates when project.name changes
+<p>{project?.name ?? "Loading..."}</p>
+```
+
+### File Explorer Updates
+
+New files and folders appear in real-time:
+
+<Accordion title="Folder Contents Query">
+  ```typescript
+  // From use-files.ts
+  export const useFolderContents = ({
+    projectId,
+    parentId,
+    enabled = true,
+  }) => {
+    return useQuery(
+      api.files.getFolderContents,
+      enabled ? { projectId, parentId } : "skip",
+    );
+  };
+  ```
+
+  When User A creates a file:
+  1. File is added to Convex database
+  2. Query re-runs for all subscribers
+  3. User B's file explorer updates automatically
+</Accordion>
+
+## Convex Architecture
+
+### Database Schema
+
+Convex stores all data in real-time reactive tables:
+
+<CardGroup cols={2}>
+  <Card title="Users" icon="user">
+    Authentication and subscription data
+  </Card>
+  <Card title="Projects" icon="folder">
+    Project metadata and ownership
+  </Card>
+  <Card title="Files" icon="file">
+    File content and folder structure
+  </Card>
+  <Card title="Conversations" icon="messages">
+    AI chat history and messages
+  </Card>
+</CardGroup>
+
+```typescript
+// From convex/schema.ts
+export default defineSchema({
+  projects: defineTable({
+    name: v.string(),
+    ownerId: v.string(),
+    userId: v.optional(v.id("users")),
+    updatedAt: v.number(),
+  }).index("by_owner", ["ownerId"]),
+
+  files: defineTable({
+    projectId: v.id("projects"),
+    parentId: v.optional(v.id("files")),
+    name: v.string(),
+    type: v.union(v.literal("file"), v.literal("folder")),
+    content: v.optional(v.string()),
+    updatedAt: v.number(),
+  })
+    .index("by_project", ["projectId"])
+    .index("by_parent", ["parentId"]),
+});
+```
+
+### Queries vs Mutations
+
+<Accordion title="Convex Query Pattern">
+  **Queries** subscribe to data and re-run on changes:
+  ```typescript
+  // convex/files.ts
+  export const getFile = query({
+    args: { id: v.id("files") },
+    handler: async (ctx, { id }) => {
+      const identity = await verifyAuth(ctx);
+      const file = await ctx.db.get(id);
+      
+      // ... ownership validation
+      
+      return file;
+    },
+  });
+  ```
+
+  **Mutations** modify data and trigger updates:
+  ```typescript
+  export const updateFile = mutation({
+    args: { 
+      id: v.id("files"), 
+      content: v.string() 
+    },
+    handler: async (ctx, { id, content }) => {
+      const identity = await verifyAuth(ctx);
+      
+      await ctx.db.patch(id, { 
+        content,
+        updatedAt: Date.now(),
+      });
+    },
+  });
+  ```
+</Accordion>
+
+## Optimistic Updates
+
+Polaris uses optimistic UI updates for instant feedback:
+
+<Card title="Optimistic Pattern" icon="forward-fast">
+  1. **Immediate UI update** - Show change instantly in local UI
+  2. **Send mutation** - Update database in background
+  3. **Confirm or rollback** - Sync confirms or reverts on error
+</Card>
+
+```typescript
+// From use-files.ts
+export const useCreateFile = () => {
+  return useMutation(api.files.createFile);
+  // TODO: Add optimistic mutation
+};
+```
+
+<Note>
+  Optimistic updates are planned for file operations. Currently, operations show after server confirmation (~50-200ms).
+</Note>
+
+## Authentication & Security
+
+All Convex operations verify user identity:
+
+```typescript
+// From convex/auth.ts
+export async function verifyAuth(ctx: QueryCtx | MutationCtx) {
+  const identity = await ctx.auth.getUserIdentity();
+  
+  if (!identity) {
+    throw new ConvexError("Unauthorized");
+  }
+  
+  return identity;
+}
+```
+
+<Warning>
+  Users can only access projects they own. Attempting to access another user's project will result in an authorization error.
+</Warning>
+
+### Ownership Validation
+
+Every operation checks ownership:
+
+```typescript
+// From convex/projects.ts
+export const getProject = query({
+  handler: async (ctx, { id }) => {
+    const identity = await verifyAuth(ctx);
+    const project = await ctx.db.get(id);
+    
+    if (!project) {
+      throw new ConvexError("Project not found");
+    }
+    
+    // Verify ownership
+    if (project.ownerId !== identity.subject) {
+      throw new ConvexError("Unauthorized");
+    }
+    
+    return project;
+  },
+});
+```
+
+## Real-Time AI Conversations
+
+AI chat messages stream in real-time:
+
+<Steps>
+  <Step title="User Sends Message">
+    Message created with status "processing"
+  </Step>
+  <Step title="AI Processes">
+    Background job generates response
+  </Step>
+  <Step title="Streaming Updates">
+    Message content updates as AI generates response
+  </Step>
+  <Step title="Status Change">
+    Message status changes to "completed"
+  </Step>
+</Steps>
+
+```typescript
+// From convex/schema.ts
+messages: defineTable({
+  conversationId: v.id("conversations"),
+  role: v.union(v.literal("user"), v.literal("assistant")),
+  content: v.string(),
+  status: v.optional(
+    v.union(
+      v.literal("processing"),
+      v.literal("completed"),
+      v.literal("failed")
+    )
+  ),
+})
+```
+
+## Database Indexes
+
+Convex uses indexes for optimal query performance:
+
+<Accordion title="Index Strategy">
+  ```typescript
+  files: defineTable({
+    // ... fields
+  })
+    .index("by_project", ["projectId"])          // List all files in project
+    .index("by_parent", ["parentId"])            // List folder contents
+    .index("by_project_parent", ["projectId", "parentId"])  // Optimized folder query
+  ```
+
+  **Why indexes matter:**
+  - Fast lookups without scanning entire table
+  - Enable efficient filtering and sorting
+  - Critical for real-time performance with large datasets
+</Accordion>
+
+## Conflict Resolution
+
+Convex uses **last-write-wins** for conflict resolution:
+
+<Info>
+  If two users edit the same file simultaneously, the last save wins. For collaborative editing with operational transforms, consider integrating a CRDT library.
+</Info>
+
+```typescript
+// Update includes timestamp
+await ctx.db.patch(fileId, {
+  content: newContent,
+  updatedAt: Date.now(),  // Latest timestamp wins
+});
+```
+
+## Connection Status
+
+Convex provides connection state management:
+
+```typescript
+import { useConvexAuth } from "convex/react";
+
+const { isLoading, isAuthenticated } = useConvexAuth();
+
+if (isLoading) {
+  return <LoadingSpinner />;
+}
+```
+
+<Tip>
+  Convex automatically handles reconnection if the user's internet connection drops.
+</Tip>
+
+## Performance Optimization
+
+### Skip Unnecessary Queries
+
+Use `"skip"` to prevent queries from running:
+
+```typescript
+const file = useQuery(
+  api.files.getFile,
+  fileId ? { id: fileId } : "skip"  // Don't query if no file selected
+);
+```
+
+### Conditional Subscriptions
+
+Only subscribe to data you need:
+
+```typescript
+const rootFiles = useFolderContents({
+  projectId,
+  enabled: isOpen,  // Only fetch when folder is expanded
+});
+```
+
+### Database Pagination
+
+<Note>
+  For projects with hundreds of files, implement pagination using Convex's `paginate()` helper for optimal performance.
+</Note>
+
+## Multi-Device Support
+
+The same user can work on multiple devices:
+
+<CardGroup cols={2}>
+  <Card title="Desktop + Web" icon="desktop">
+    Edit on desktop app, see changes on web instantly
+  </Card>
+  <Card title="Multiple Tabs" icon="window">
+    Open same project in multiple tabs - all stay in sync
+  </Card>
+</CardGroup>
+
+## Real-Time Events
+
+Polaris syncs these events in real-time:
+
+| Event | Sync Time | Visible To |
+|-------|-----------|------------|
+| **File Edit** | ~100ms | All project collaborators |
+| **File Create** | ~50ms | All project collaborators |
+| **File Delete** | ~50ms | All project collaborators |
+| **Folder Create** | ~50ms | All project collaborators |
+| **Project Rename** | ~50ms | All project collaborators |
+| **AI Message** | Streaming | Current conversation |
+
+<Info>
+  Sync times depend on network latency. Convex typically delivers updates in 50-200ms on broadband connections.
+</Info>
+
+## Best Practices
+
+<CardGroup cols={2}>
+  <Card title="Trust the Sync" icon="shield-check">
+    Don't implement manual refresh buttons - Convex handles updates automatically
+  </Card>
+  <Card title="Use Optimistic UI" icon="forward">
+    Show changes immediately for better UX, let Convex handle sync
+  </Card>
+  <Card title="Validate Ownership" icon="lock">
+    Always check user permissions in mutations and queries
+  </Card>
+  <Card title="Index Wisely" icon="magnifying-glass">
+    Add database indexes for frequently queried fields
+  </Card>
+</CardGroup>
+
+## Limitations
+
+<Warning>
+  - **Collaborative editing** (like Google Docs) is not yet supported
+  - **File locking** is not implemented - concurrent edits use last-write-wins
+  - **Presence indicators** (who's viewing what) are not currently shown
+</Warning>
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="File Management" icon="folder" href="/features/file-management">
+    Learn how to create and organize files
+  </Card>
+  <Card title="WebContainer Execution" icon="terminal" href="/features/webcontainer-execution">
+    Run your code with in-browser execution
+  </Card>
+</CardGroup>

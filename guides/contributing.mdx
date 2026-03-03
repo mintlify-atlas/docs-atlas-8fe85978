@@ -1,0 +1,482 @@
+---
+title: Contributing Guide
+description: Learn how to contribute to Polaris IDE
+icon: code-pull-request
+---
+
+## Welcome Contributors!
+
+Thank you for your interest in contributing to Polaris IDE! This guide will help you get started with contributing code, documentation, and bug reports.
+
+## Getting Started
+
+<Steps>
+  <Step title="Fork the repository">
+    Visit [github.com/code-with-antonio/polaris](https://github.com/code-with-antonio/polaris) and click the "Fork" button.
+  </Step>
+  
+  <Step title="Clone your fork">
+    ```bash
+    git clone https://github.com/YOUR_USERNAME/polaris.git
+    cd polaris
+    ```
+  </Step>
+  
+  <Step title="Set up development environment">
+    Follow the [Setup Guide](/guides/setup) to install dependencies and configure environment variables.
+  </Step>
+  
+  <Step title="Create a feature branch">
+    ```bash
+    git checkout -b feature/your-feature-name
+    ```
+    
+    Use prefixes:
+    - `feature/` - New features
+    - `fix/` - Bug fixes
+    - `docs/` - Documentation changes
+    - `refactor/` - Code refactoring
+    - `test/` - Test additions/changes
+  </Step>
+</Steps>
+
+## Code Standards
+
+### TypeScript Guidelines
+
+<AccordionGroup>
+  <Accordion title="Use strict TypeScript" icon="code">
+    - Enable `strict` mode in `tsconfig.json`
+    - Avoid `any` types - use `unknown` or proper types
+    - Use type inference where possible
+    - Define explicit return types for functions
+    
+    ```typescript
+    // ❌ Bad
+    function getData(id: any) {
+      return fetch(`/api/${id}`);
+    }
+    
+    // ✅ Good
+    async function getData(id: string): Promise<User> {
+      const response = await fetch(`/api/users/${id}`);
+      return response.json();
+    }
+    ```
+  </Accordion>
+  
+  <Accordion title="Component patterns" icon="react">
+    Use functional components with TypeScript:
+    
+    ```typescript
+    // ✅ Good
+    interface EditorProps {
+      content: string;
+      onChange: (value: string) => void;
+      language?: string;
+    }
+    
+    export function Editor({ content, onChange, language = "typescript" }: EditorProps) {
+      // Component implementation
+    }
+    ```
+  </Accordion>
+  
+  <Accordion title="Convex operations" icon="database">
+    All database operations must:
+    - Verify authentication first
+    - Use proper indexes
+    - Handle errors gracefully
+    
+    ```typescript
+    export const getProject = query({
+      args: { id: v.id("projects") },
+      handler: async (ctx, args) => {
+        // ✅ Always verify auth first
+        const identity = await verifyAuth(ctx);
+        
+        const project = await ctx.db.get(args.id);
+        if (!project) {
+          throw new Error("Project not found");
+        }
+        
+        // ✅ Check ownership
+        if (project.ownerId !== identity.subject) {
+          throw new Error("Unauthorized");
+        }
+        
+        return project;
+      }
+    });
+    ```
+  </Accordion>
+  
+  <Accordion title="Error handling" icon="triangle-exclamation">
+    - Use descriptive error messages
+    - Log errors to Sentry in production
+    - Show user-friendly messages in UI
+    
+    ```typescript
+    try {
+      await createProject(name);
+    } catch (error) {
+      // ✅ User-friendly message
+      toast.error("Failed to create project. Please try again.");
+      
+      // ✅ Detailed logging
+      console.error("Project creation failed:", error);
+      Sentry.captureException(error);
+    }
+    ```
+  </Accordion>
+</AccordionGroup>
+
+### Code Style
+
+<Tabs>
+  <Tab title="Formatting">
+    - Use ESLint for code quality
+    - 2 spaces for indentation
+    - Single quotes for strings
+    - Semicolons required
+    - Trailing commas in multiline
+    
+    ```bash
+    # Run linter
+    npm run lint
+    
+    # Auto-fix issues
+    npm run lint -- --fix
+    ```
+  </Tab>
+  
+  <Tab title="Naming">
+    - **Components**: PascalCase (`UserProfile.tsx`)
+    - **Files**: kebab-case (`use-editor.ts`)
+    - **Functions**: camelCase (`getUserById`)
+    - **Constants**: UPPER_SNAKE_CASE (`MAX_FILE_SIZE`)
+    - **Interfaces**: PascalCase with `I` prefix optional (`UserProfile` or `IUserProfile`)
+  </Tab>
+  
+  <Tab title="Imports">
+    Group imports in this order:
+    
+    ```typescript
+    // 1. External dependencies
+    import { useState } from "react";
+    import { motion } from "framer-motion";
+    
+    // 2. Internal absolute imports
+    import { Button } from "@/components/ui/button";
+    import { useEditor } from "@/features/editor/hooks/use-editor";
+    
+    // 3. Relative imports
+    import { EditorToolbar } from "./editor-toolbar";
+    import type { EditorProps } from "./types";
+    ```
+  </Tab>
+  
+  <Tab title="Comments">
+    - Write self-documenting code
+    - Use comments for "why", not "what"
+    - Document complex algorithms
+    - Add JSDoc for public APIs
+    
+    ```typescript
+    /**
+     * Generates AI code suggestions based on context.
+     * Uses debouncing to avoid excessive API calls.
+     * 
+     * @param code - Current file content
+     * @param cursor - Cursor position
+     * @returns AI-generated suggestion or null
+     */
+    async function getSuggestion(code: string, cursor: number): Promise<string | null> {
+      // Use 300ms debounce to balance responsiveness and API costs
+      await delay(300);
+      // ...
+    }
+    ```
+  </Tab>
+</Tabs>
+
+## Testing
+
+### Unit Tests
+
+```bash
+# Run all tests
+npm test
+
+# Run tests in watch mode
+npm run test:ui
+
+# Run with coverage
+npm run test:coverage
+```
+
+<Note>
+  All new features should include unit tests. Aim for >80% code coverage.
+</Note>
+
+### E2E Tests
+
+```bash
+# Run Playwright tests
+npm run test:e2e
+
+# Run with UI
+npm run test:e2e:ui
+```
+
+## Pull Request Process
+
+<Steps>
+  <Step title="Ensure code quality">
+    Before submitting:
+    
+    <Tabs>
+      <Tab title="Linting">
+        ```bash
+        npm run lint
+        ```
+      </Tab>
+      
+      <Tab title="Type checking">
+        ```bash
+        npx tsc --noEmit
+        ```
+      </Tab>
+      
+      <Tab title="Tests">
+        ```bash
+        npm test
+        npm run test:e2e
+        ```
+      </Tab>
+      
+      <Tab title="Build">
+        ```bash
+        npm run build
+        ```
+      </Tab>
+    </Tabs>
+  </Step>
+  
+  <Step title="Commit your changes">
+    Use conventional commit messages:
+    
+    ```bash
+    # Format: type(scope): description
+    
+    feat(editor): add syntax highlighting for Python
+    fix(auth): resolve token refresh issue
+    docs(readme): update installation instructions
+    refactor(files): simplify file tree rendering
+    test(projects): add tests for project creation
+    ```
+    
+    Types:
+    - `feat` - New feature
+    - `fix` - Bug fix
+    - `docs` - Documentation
+    - `refactor` - Code restructuring
+    - `test` - Tests
+    - `chore` - Maintenance
+  </Step>
+  
+  <Step title="Push to your fork">
+    ```bash
+    git push origin feature/your-feature-name
+    ```
+  </Step>
+  
+  <Step title="Create Pull Request">
+    1. Go to the original repository
+    2. Click "New Pull Request"
+    3. Select your fork and branch
+    4. Fill out the PR template:
+    
+    ```markdown
+    ## Description
+    Brief description of changes
+    
+    ## Type of Change
+    - [ ] Bug fix
+    - [ ] New feature
+    - [ ] Breaking change
+    - [ ] Documentation update
+    
+    ## Testing
+    - [ ] Unit tests pass
+    - [ ] E2E tests pass
+    - [ ] Manual testing completed
+    
+    ## Screenshots (if applicable)
+    
+    ## Checklist
+    - [ ] Code follows style guidelines
+    - [ ] Self-review completed
+    - [ ] Comments added for complex code
+    - [ ] Documentation updated
+    - [ ] No new warnings
+    ```
+  </Step>
+  
+  <Step title="Address review feedback">
+    - Respond to all comments
+    - Make requested changes
+    - Push updates to the same branch
+    - Re-request review when ready
+  </Step>
+</Steps>
+
+## Development Workflow
+
+### Feature Development
+
+<CodeGroup>
+```bash Setup
+# Create feature branch
+git checkout -b feature/ai-autocomplete
+
+# Start dev servers
+npm run dev
+npx convex dev
+npm run dev:trigger
+```
+
+```typescript Implementation
+// 1. Create feature in src/features/
+src/features/autocomplete/
+  ├── components/
+  │   └── autocomplete-widget.tsx
+  ├── hooks/
+  │   └── use-autocomplete.ts
+  └── store/
+      └── autocomplete-store.ts
+
+// 2. Add Convex queries/mutations if needed
+convex/autocomplete.ts
+
+// 3. Add background jobs if needed
+trigger/tasks/process-autocomplete.ts
+```
+
+```bash Testing
+# Write tests
+npm run test
+
+# Manual testing
+# Test in browser at localhost:3000
+
+# E2E tests
+npm run test:e2e
+```
+
+```bash Submit
+# Commit changes
+git add .
+git commit -m "feat(editor): add AI autocomplete"
+
+# Push to fork
+git push origin feature/ai-autocomplete
+
+# Create PR on GitHub
+```
+</CodeGroup>
+
+## Common Contribution Areas
+
+<CardGroup cols={2}>
+  <Card title="CodeMirror Extensions" icon="puzzle-piece">
+    Add new editor features:
+    - Language support
+    - Custom themes
+    - Editor widgets
+    - Keybindings
+    
+    See [Custom Extensions Guide](/guides/custom-extensions)
+  </Card>
+  
+  <Card title="AI Features" icon="sparkles">
+    Enhance AI capabilities:
+    - New AI tools
+    - Prompt improvements
+    - Model integrations
+    - Context optimization
+  </Card>
+  
+  <Card title="UI Components" icon="palette">
+    Improve user interface:
+    - shadcn/ui components
+    - Layouts and panels
+    - Responsive design
+    - Accessibility
+  </Card>
+  
+  <Card title="Documentation" icon="book">
+    Help others learn:
+    - Guides and tutorials
+    - API documentation
+    - Code examples
+    - Video walkthroughs
+  </Card>
+</CardGroup>
+
+## Community Guidelines
+
+<AccordionGroup>
+  <Accordion title="Code of Conduct" icon="handshake">
+    - Be respectful and inclusive
+    - Welcome newcomers
+    - Focus on constructive feedback
+    - Report inappropriate behavior
+  </Accordion>
+  
+  <Accordion title="Getting Help" icon="question">
+    - Check existing issues first
+    - Use GitHub Discussions for questions
+    - Join the Discord community
+    - Tag maintainers when needed
+  </Accordion>
+  
+  <Accordion title="Issue Reporting" icon="bug">
+    When reporting bugs:
+    
+    1. Search existing issues
+    2. Use the bug report template
+    3. Include reproduction steps
+    4. Provide environment details
+    5. Add screenshots/videos if helpful
+  </Accordion>
+</AccordionGroup>
+
+## Recognition
+
+Contributors are recognized in:
+- `CONTRIBUTORS.md` file
+- Release notes
+- GitHub contributor graph
+- Special mentions in announcements
+
+<Note>
+  First-time contributors receive a special welcome and guidance from maintainers!
+</Note>
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Setup Guide" icon="code" href="/guides/setup">
+    Set up your development environment
+  </Card>
+  <Card title="Architecture" icon="diagram-project" href="/guides/architecture">
+    Understand the system design
+  </Card>
+  <Card title="Custom Extensions" icon="puzzle-piece" href="/guides/custom-extensions">
+    Build CodeMirror extensions
+  </Card>
+  <Card title="Background Jobs" icon="webhook" href="/guides/background-jobs">
+    Work with Trigger.dev tasks
+  </Card>
+</CardGroup>

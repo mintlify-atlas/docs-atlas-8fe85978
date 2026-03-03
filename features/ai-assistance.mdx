@@ -1,0 +1,345 @@
+---
+title: AI Assistance
+description: Intelligent code generation and editing powered by advanced AI models
+---
+
+## Overview
+
+Polaris IDE integrates cutting-edge AI capabilities directly into your coding workflow, providing **inline suggestions**, **natural language editing**, and **contextual code assistance**.
+
+<CardGroup cols={3}>
+  <Card title="Auto-Suggestions" icon="sparkles">
+    Real-time code completions as you type
+  </Card>
+  <Card title="Quick Edit" icon="wand-magic">
+    Transform code using natural language
+  </Card>
+  <Card title="Context-Aware" icon="brain">
+    AI understands your entire codebase
+  </Card>
+</CardGroup>
+
+## AI Providers
+
+Polaris supports multiple AI providers for maximum flexibility:
+
+<Accordion title="Supported AI Models">
+  | Provider | Model | Use Case | Configuration |
+  |----------|-------|----------|---------------|
+  | **Anthropic** | Claude Sonnet 4 | Primary coding assistant (recommended) | `ANTHROPIC_API_KEY` |
+  | **Google** | Gemini 2.0 Flash | Free alternative, fast responses | `GOOGLE_GENERATIVE_AI_API_KEY` |
+  | **Cerebras** | Cerebras Cloud SDK | High-performance inference | `@cerebras/cerebras_cloud_sdk` |
+
+  From `package.json`:
+  ```json
+  {
+    "@ai-sdk/anthropic": "^3.0.28",
+    "@ai-sdk/google": "^3.0.1",
+    "@cerebras/cerebras_cloud_sdk": "^1.64.1",
+    "ai": "^6.0.6"
+  }
+  ```
+</Accordion>
+
+<Info>
+  **Claude Sonnet 4** is the preferred model for production use, offering the best balance of speed and code quality. **Gemini 2.0 Flash** provides a free alternative for development and testing.
+</Info>
+
+## Inline Suggestions
+
+### How It Works
+
+As you type, Polaris analyzes your code and suggests completions in real-time:
+
+<Steps>
+  <Step title="Trigger">
+    Start typing code - suggestions appear after 300ms of inactivity
+  </Step>
+  <Step title="Preview">
+    Ghost text appears showing the AI's suggestion
+  </Step>
+  <Step title="Accept">
+    Press **Tab** to accept the suggestion
+  </Step>
+</Steps>
+
+### Contextual Intelligence
+
+The AI considers multiple factors when generating suggestions:
+
+```typescript
+const payload = {
+  fileName,              // File context
+  code,                  // Full file content
+  currentLine,           // Active line
+  previousLines,         // 5 lines before cursor
+  textBeforeCursor,      // Text on current line before cursor
+  textAfterCursor,       // Text on current line after cursor
+  nextLines,             // 5 lines after cursor
+  lineNumber,            // Current position
+};
+```
+
+<Accordion title="View Implementation">
+  ```typescript
+  // From suggestion/index.ts
+  const generatePayload = (view: EditorView, fileName: string) => {
+    const code = view.state.doc.toString();
+    const cursorPosition = view.state.selection.main.head;
+    const currentLine = view.state.doc.lineAt(cursorPosition);
+
+    // Gather context: 5 lines before and after
+    const previousLines: string[] = [];
+    for (let i = Math.min(5, currentLine.number - 1); i >= 1; i--) {
+      previousLines.push(view.state.doc.line(currentLine.number - i).text);
+    }
+
+    const nextLines: string[] = [];
+    const totalLines = view.state.doc.lines;
+    for (let i = 1; i <= Math.min(5, totalLines - currentLine.number); i++) {
+      nextLines.push(view.state.doc.line(currentLine.number + i).text);
+    }
+
+    return {
+      fileName,
+      code,
+      currentLine: currentLine.text,
+      previousLines: previousLines.join("\n"),
+      nextLines: nextLines.join("\n"),
+      lineNumber: currentLine.number,
+    };
+  };
+  ```
+</Accordion>
+
+### Debouncing & Performance
+
+Suggestions are optimized to avoid overwhelming the AI API:
+
+<Card title="Smart Debouncing" icon="timer">
+  - **300ms delay** after typing stops before requesting suggestions
+  - **Request cancellation** when you continue typing
+  - **Abort controllers** prevent stale suggestions from appearing
+</Card>
+
+```typescript
+const DEBOUNCE_DELAY = 300;
+let currentAbortController: AbortController | null = null;
+
+// Cancel previous request
+if (currentAbortController !== null) {
+  currentAbortController.abort();
+}
+
+// Wait for user to stop typing
+debounceTimer = window.setTimeout(async () => {
+  currentAbortController = new AbortController();
+  const suggestion = await fetcher(payload, currentAbortController.signal);
+}, DEBOUNCE_DELAY);
+```
+
+## Quick Edit (Cmd+K)
+
+### Natural Language Code Editing
+
+Transform selected code using plain English instructions:
+
+<Steps>
+  <Step title="Select Code">
+    Highlight the code you want to modify
+  </Step>
+  <Step title="Press Cmd+K">
+    A tooltip appears with an input field
+  </Step>
+  <Step title="Describe Changes">
+    Type what you want to change (e.g., "add error handling")
+  </Step>
+  <Step title="Submit">
+    AI rewrites the code and replaces your selection
+  </Step>
+</Steps>
+
+### Example Use Cases
+
+<CardGroup cols={2}>
+  <Card title="Refactoring" icon="code">
+    "Convert this to async/await"
+  </Card>
+  <Card title="Error Handling" icon="shield">
+    "Add try-catch blocks"
+  </Card>
+  <Card title="Optimization" icon="bolt">
+    "Make this function more efficient"
+  </Card>
+  <Card title="Documentation" icon="book">
+    "Add JSDoc comments"
+  </Card>
+</CardGroup>
+
+### How It Works
+
+Quick Edit sends your instruction along with code context to the AI:
+
+```typescript
+// From quick-edit/index.ts
+const payload = {
+  selectedCode,    // The code you selected
+  fullCode,        // Complete file for context
+  instruction,     // Your natural language instruction
+};
+
+const editedCode = await fetcher(payload, signal);
+
+// Replace selected code with AI's version
+view.dispatch({
+  changes: {
+    from: selection.from,
+    to: selection.to,
+    insert: editedCode,
+  },
+});
+```
+
+<Tip>
+  Be specific in your instructions for best results. Instead of "improve this", try "add input validation and error messages".
+</Tip>
+
+## Selection Tooltip
+
+When you select code, a contextual toolbar appears with AI actions:
+
+<Card title="Available Actions" icon="mouse">
+  - **Add to Chat** - Send selected code to AI conversation
+  - **Quick Edit (⌘K)** - Transform code with natural language
+</Card>
+
+```typescript
+// Tooltip appears when you select text
+const createTooltipForSelection = (state: EditorState) => {
+  const selection = state.selection.main;
+  if (selection.empty) return [];
+
+  return [{
+    pos: selection.to,
+    create() {
+      const addToChatButton = document.createElement("button");
+      addToChatButton.textContent = "Add to Chat";
+      
+      const quickEditButton = document.createElement("button");
+      quickEditButton.textContent = "Quick Edit ⌘K";
+      
+      // ... button handlers
+    }
+  }];
+};
+```
+
+## AI Integration Architecture
+
+### Extension System
+
+AI features are implemented as CodeMirror extensions:
+
+<Accordion title="Extension Loading">
+  ```typescript
+  // From code-editor.tsx
+  const view = new EditorView({
+    extensions: [
+      // ... base extensions
+      suggestion(fileName),      // Inline AI suggestions
+      quickEdit(fileName),       // Cmd+K editing
+      selectionTooltip(),        // Selection actions
+    ],
+  });
+  ```
+
+  Each extension is self-contained with:
+  - **State management** (StateField)
+  - **UI rendering** (ViewPlugin, WidgetType)
+  - **Keyboard shortcuts** (keymap)
+  - **API integration** (fetcher functions)
+</Accordion>
+
+### State Management
+
+AI features use CodeMirror's state system:
+
+```typescript
+import { StateField, StateEffect } from "@codemirror/state";
+
+// Define an effect to update suggestion
+const setSuggestionEffect = StateEffect.define<string | null>();
+
+// Store suggestion in editor state
+const suggestionState = StateField.define<string | null>({
+  create() {
+    return null;
+  },
+  update(value, transaction) {
+    for (const effect of transaction.effects) {
+      if (effect.is(setSuggestionEffect)) {
+        return effect.value;
+      }
+    }
+    return value;
+  },
+});
+```
+
+## Best Practices
+
+<CardGroup cols={2}>
+  <Card title="Context Matters" icon="sitemap">
+    The AI works better with well-structured code and clear variable names
+  </Card>
+  <Card title="Incremental Changes" icon="arrow-progress">
+    Use Quick Edit for focused transformations rather than rewriting entire functions
+  </Card>
+  <Card title="Review AI Output" icon="eye">
+    Always review AI-generated code before committing changes
+  </Card>
+  <Card title="Specific Instructions" icon="bullseye">
+    Detailed prompts produce better results than vague requests
+  </Card>
+</CardGroup>
+
+## API Endpoints
+
+AI features connect to API routes for processing:
+
+<Note>
+  API endpoints handle authentication, rate limiting, and AI provider communication. All requests are authenticated using Stack Auth.
+</Note>
+
+```typescript
+// Suggestion fetcher
+async function fetcher(payload: SuggestionPayload, signal: AbortSignal) {
+  const response = await fetch('/api/ai/suggest', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+    signal,
+  });
+  
+  return await response.text();
+}
+```
+
+## Limitations
+
+<Warning>
+  - Suggestions may take 1-3 seconds depending on API response time
+  - Very large files (>5000 lines) may have reduced context
+  - API rate limits apply based on your subscription tier
+</Warning>
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Code Editor" icon="code" href="/features/code-editor">
+    Learn about core editor features and shortcuts
+  </Card>
+  <Card title="Real-Time Collaboration" icon="users" href="/features/real-time-collaboration">
+    See how changes sync across users in real-time
+  </Card>
+</CardGroup>

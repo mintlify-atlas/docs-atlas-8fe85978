@@ -1,0 +1,183 @@
+---
+title: "API Overview"
+description: "Introduction to the Polaris IDE API"
+---
+
+## Introduction
+
+The Polaris IDE API provides programmatic access to create and manage projects, interact with AI features, and handle file operations. All API endpoints require authentication via Stack Auth JWT tokens.
+
+## Base URL
+
+The API is hosted at the same domain as your Polaris IDE instance:
+
+```
+https://your-domain.com/api
+```
+
+For local development:
+
+```
+http://localhost:3000/api
+```
+
+## Authentication
+
+All API endpoints require authentication using Stack Auth. See the [Authentication](/api/authentication) page for details on obtaining and using JWT tokens.
+
+## Request Format
+
+All POST requests require:
+
+- `Content-Type: application/json` header
+- Valid JWT token in the `Authorization` header
+- JSON request body (where applicable)
+
+## Response Format
+
+All responses are returned in JSON format:
+
+```json
+{
+  "success": true,
+  "data": { ... }
+}
+```
+
+Or in case of errors:
+
+```json
+{
+  "error": "Error message",
+  "status": 400
+}
+```
+
+## Error Handling
+
+The API uses standard HTTP status codes:
+
+| Status Code | Meaning |
+|-------------|----------|
+| `200` | Success |
+| `400` | Bad Request - Invalid parameters |
+| `401` | Unauthorized - Missing or invalid authentication |
+| `403` | Forbidden - Project limit reached or access denied |
+| `404` | Not Found - Resource doesn't exist |
+| `409` | Conflict - Resource already being processed |
+| `500` | Internal Server Error |
+
+### Common Error Responses
+
+<ResponseExample>
+```json Unauthorized
+{
+  "error": "Unauthorized"
+}
+```
+
+```json Project Limit Reached
+{
+  "error": "Project limit reached. Please upgrade to Pro for unlimited projects.",
+  "currentUsage": 10,
+  "limit": 10,
+  "allowed": false
+}
+```
+
+```json Internal Error
+{
+  "error": "Internal key not configured"
+}
+```
+</ResponseExample>
+
+## Rate Limiting
+
+Polaris IDE implements usage-based limits via Autumn (Stripe) integration:
+
+### Project Limits
+
+| Tier | Projects | Price |
+|------|----------|-------|
+| Free | 10 | $0/mo |
+| Pro Monthly | Unlimited | $29/mo |
+| Pro Yearly | Unlimited | $290/yr |
+
+### AI Features
+
+AI features (suggestions, quick edit, conversations) are available to all users. Rate limiting is handled at the provider level (Anthropic Claude or Google Gemini).
+
+## API Endpoints
+
+### Projects
+- [POST /api/projects/create](/api/projects#create-project) - Create a new project
+- [DELETE /api/projects/delete](/api/projects#delete-project) - Delete a project
+- [POST /api/projects/generate](/api/projects#generate-project) - Generate project from AI description
+- [POST /api/projects/check-limit](/api/projects#check-project-limit) - Check project limit
+
+### GitHub Integration
+- [POST /api/github/import](/api/projects#import-from-github) - Import repository from GitHub
+- [POST /api/github/export](/api/projects#export-to-github) - Export project to GitHub
+
+### AI Features
+- [POST /api/messages](/api/messages#send-message) - Send a conversation message
+- [DELETE /api/messages](/api/messages#cancel-message) - Cancel message processing
+- [POST /api/suggestion](/api/suggestions#code-suggestion) - Get code suggestion
+- [POST /api/quick-edit](/api/suggestions#quick-edit) - Quick edit with AI
+
+### System
+- [GET /api/health](/api/overview#health-check) - Health check endpoint
+
+## Health Check
+
+<ParamField path="/api/health" type="GET">
+  Check API health status
+</ParamField>
+
+### Response
+
+<ResponseField name="status" type="string">
+  Always returns "ok" if API is healthy
+</ResponseField>
+
+<ResponseField name="timestamp" type="number">
+  Current server timestamp in milliseconds
+</ResponseField>
+
+<ResponseField name="environment" type="string">
+  Either "electron" or "web" depending on the runtime
+</ResponseField>
+
+### Example Request
+
+```bash cURL
+curl https://your-domain.com/api/health
+```
+
+### Example Response
+
+```json
+{
+  "status": "ok",
+  "timestamp": 1735660800000,
+  "environment": "web"
+}
+```
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Authentication" icon="key" href="/api/authentication">
+    Learn how to authenticate API requests
+  </Card>
+  <Card title="Projects API" icon="folder" href="/api/projects">
+    Create and manage projects
+  </Card>
+  <Card title="Messages API" icon="message" href="/api/messages">
+    Interact with AI conversations
+  </Card>
+  <Card title="AI Suggestions" icon="wand-magic-sparkles" href="/api/suggestions">
+    Use AI-powered code features
+  </Card>
+</CardGroup>

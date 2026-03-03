@@ -1,0 +1,273 @@
+---
+title: Development Setup
+description: Get Polaris IDE running locally for development
+icon: code
+---
+
+## Prerequisites
+
+Before setting up Polaris IDE, ensure you have the following installed:
+
+<CardGroup cols={2}>
+  <Card title="Node.js" icon="node-js">
+    Version 20.09 or higher required
+  </Card>
+  <Card title="Package Manager" icon="box">
+    npm or pnpm (bun also supported)
+  </Card>
+</CardGroup>
+
+### Required Accounts
+
+You'll need to create accounts with the following services:
+
+<AccordionGroup>
+  <Accordion title="Stack Auth - Authentication" icon="lock">
+    [Stack Auth](https://stack-auth.com) provides authentication for Polaris IDE.
+    
+    1. Sign up at [stack-auth.com](https://stack-auth.com)
+    2. Create a new project
+    3. Copy your publishable and secret keys
+  </Accordion>
+
+  <Accordion title="Convex - Real-time Database" icon="database">
+    [Convex](https://convex.dev) powers the real-time backend.
+    
+    1. Sign up at [convex.dev](https://convex.dev)
+    2. Create a new project
+    3. Run `npx convex dev` to get your deployment URL
+  </Accordion>
+
+  <Accordion title="Trigger.dev - Background Jobs" icon="webhook">
+    [Trigger.dev](https://trigger.dev) handles asynchronous task processing.
+    
+    1. Sign up at [trigger.dev](https://trigger.dev)
+    2. Create a new project
+    3. Copy your API key from project settings
+  </Accordion>
+
+  <Accordion title="AI Providers - Code Intelligence" icon="sparkles">
+    Choose one or both AI providers:
+    
+    **Anthropic Claude** (Recommended)
+    - Sign up at [console.anthropic.com](https://console.anthropic.com)
+    - Uses Claude Sonnet 4 for superior code generation
+    
+    **Google Gemini** (Free Alternative)
+    - Sign up at [ai.google.dev](https://ai.google.dev)
+    - Uses Gemini 2.0 Flash with generous free tier
+  </Accordion>
+
+  <Accordion title="Optional Services" icon="ellipsis">
+    **Firecrawl** - Web scraping for documentation
+    - Sign up at [firecrawl.dev](https://firecrawl.dev)
+    
+    **Sentry** - Error tracking and monitoring
+    - Sign up at [sentry.io](https://sentry.io)
+    
+    **Autumn** - Subscription billing
+    - Sign up at [autumncollective.com](https://autumncollective.com)
+  </Accordion>
+</AccordionGroup>
+
+## Installation
+
+<Steps>
+  <Step title="Clone the repository">
+    ```bash
+    git clone https://github.com/code-with-antonio/polaris.git
+    cd polaris
+    ```
+  </Step>
+
+  <Step title="Install dependencies">
+    ```bash
+    npm install
+    # or
+    pnpm install
+    # or
+    bun install
+    ```
+  </Step>
+
+  <Step title="Set up environment variables">
+    Create a `.env.local` file in the project root:
+
+    ```bash .env.local
+    # Stack Auth - Authentication
+    NEXT_PUBLIC_STACK_PUBLISHABLE_KEY=your_publishable_key
+    STACK_SECRET_KEY=your_secret_key
+
+    # Convex - Real-time Database
+    NEXT_PUBLIC_CONVEX_URL=https://your-deployment.convex.cloud
+    CONVEX_DEPLOYMENT=your-deployment-name
+    POLARIS_CONVEX_INTERNAL_KEY=your_random_secure_string
+
+    # Trigger.dev - Background Jobs
+    TRIGGER_SECRET_KEY=your_trigger_secret_key
+
+    # AI Providers (at least one required)
+    ANTHROPIC_API_KEY=sk-ant-xxx  # Claude Sonnet 4 (recommended)
+    GOOGLE_GENERATIVE_AI_API_KEY=xxx  # Gemini 2.0 Flash (free)
+
+    # Optional: Firecrawl
+    FIRECRAWL_API_KEY=your_firecrawl_key
+
+    # Optional: Sentry
+    SENTRY_DSN=your_sentry_dsn
+
+    # Optional: Autumn Billing
+    AUTUMN_SECRET_KEY=your_autumn_secret_key
+    NEXT_PUBLIC_AUTUMN_PRO_MONTHLY_PRODUCT_ID=prod_xxx
+    NEXT_PUBLIC_AUTUMN_PRO_YEARLY_PRODUCT_ID=prod_xxx
+    ```
+
+    <Tip>
+      Generate a secure random string for `POLARIS_CONVEX_INTERNAL_KEY` using:
+      ```bash
+      openssl rand -base64 32
+      ```
+    </Tip>
+  </Step>
+
+  <Step title="Initialize Convex database">
+    Start the Convex development server:
+    
+    ```bash
+    npx convex dev
+    ```
+    
+    This will:
+    - Deploy your database schema
+    - Generate TypeScript types
+    - Provide a development URL for `NEXT_PUBLIC_CONVEX_URL`
+    
+    <Note>
+      Keep this terminal window open - Convex needs to run continuously
+    </Note>
+  </Step>
+
+  <Step title="Start the Next.js development server">
+    In a new terminal window:
+    
+    ```bash
+    npm run dev
+    ```
+    
+    The application will be available at [http://localhost:3000](http://localhost:3000)
+  </Step>
+
+  <Step title="Start Trigger.dev development server">
+    In another terminal window:
+    
+    ```bash
+    npm run dev:trigger
+    ```
+    
+    This enables background job processing for:
+    - AI message processing
+    - Project generation
+    - File operations
+  </Step>
+</Steps>
+
+## Verify Installation
+
+Once all three servers are running, verify your setup:
+
+<Check>
+  - Next.js server running at `http://localhost:3000`
+  - Convex dashboard accessible (check terminal output for URL)
+  - Trigger.dev dashboard shows connected tasks
+  - Authentication redirects to Stack Auth sign-in page
+</Check>
+
+## Development Workflow
+
+### Running Development Servers
+
+You need **three terminal windows** for full development:
+
+<CodeGroup>
+```bash Terminal 1 - Next.js
+npm run dev
+```
+
+```bash Terminal 2 - Convex
+npx convex dev
+```
+
+```bash Terminal 3 - Trigger.dev
+npm run dev:trigger
+```
+</CodeGroup>
+
+<Tip>
+  Use a terminal multiplexer like `tmux` or tools like `concurrently` to manage multiple processes:
+  
+  ```bash
+  npm install -g concurrently
+  concurrently "npm run dev" "npx convex dev" "npm run dev:trigger"
+  ```
+</Tip>
+
+### Hot Reload Behavior
+
+- **Frontend changes** (`.tsx`, `.ts` in `src/`): Instant hot reload
+- **Convex functions** (`.ts` in `convex/`): Auto-deploy on save
+- **Trigger.dev tasks** (`.ts` in `trigger/`): Auto-reload on save
+- **Environment variables**: Requires server restart
+
+## Common Issues
+
+<AccordionGroup>
+  <Accordion title="Port 3000 already in use" icon="triangle-exclamation">
+    Change the development port:
+    
+    ```bash
+    PORT=3001 npm run dev
+    ```
+  </Accordion>
+
+  <Accordion title="Convex authentication errors" icon="circle-xmark">
+    Ensure your Stack Auth configuration matches:
+    
+    1. Check `convex/auth.config.ts` has correct project ID
+    2. Verify `NEXT_PUBLIC_STACK_PUBLISHABLE_KEY` is set
+    3. Clear browser cookies and try again
+  </Accordion>
+
+  <Accordion title="Missing environment variables" icon="key">
+    If you see errors about missing environment variables:
+    
+    1. Copy `.env.example` to `.env.local`
+    2. Fill in all required values
+    3. Restart all development servers
+  </Accordion>
+
+  <Accordion title="Database schema mismatch" icon="database">
+    If Convex shows schema errors:
+    
+    ```bash
+    npx convex dev --once
+    npx convex dev
+    ```
+  </Accordion>
+</AccordionGroup>
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Architecture" icon="diagram-project" href="/guides/architecture">
+    Understand the system design and data flow
+  </Card>
+  <Card title="Contributing" icon="code-pull-request" href="/guides/contributing">
+    Learn how to contribute to Polaris
+  </Card>
+  <Card title="Custom Extensions" icon="puzzle-piece" href="/guides/custom-extensions">
+    Build your own CodeMirror extensions
+  </Card>
+  <Card title="Deployment" icon="rocket" href="/guides/deployment/web">
+    Deploy Polaris to production
+  </Card>
+</CardGroup>

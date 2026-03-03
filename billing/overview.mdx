@@ -1,0 +1,150 @@
+---
+title: Billing Overview
+description: Understanding Polaris IDE's subscription model and billing system
+---
+
+Polaris IDE uses a subscription-based billing model powered by Autumn (Stripe integration) to provide flexible pricing options for individuals and teams.
+
+## Subscription Model
+
+Polaris offers a tiered subscription system with three main plans:
+
+<CardGroup cols={3}>
+  <Card title="Free" icon="gift">
+    Perfect for getting started with up to 10 projects
+  </Card>
+  <Card title="Pro Monthly" icon="calendar">
+    Unlimited projects billed monthly
+  </Card>
+  <Card title="Pro Yearly" icon="calendar-check">
+    Unlimited projects with annual billing
+  </Card>
+</CardGroup>
+
+## Autumn Integration
+
+Polaris uses [Autumn](https://autumn.sh) as the billing infrastructure, which provides:
+
+- **Stripe-powered payments**: Secure payment processing through Stripe
+- **Customer portal**: Self-service billing management
+- **Subscription lifecycle**: Automatic handling of trials, upgrades, downgrades, and cancellations
+- **Usage tracking**: Real-time project limit enforcement
+
+### How It Works
+
+1. **Authentication**: Users authenticate via Stack Auth
+2. **Customer creation**: Autumn creates a customer record tied to your Stack Auth user ID
+3. **Subscription sync**: Subscription status is synced from Autumn to Convex database
+4. **Access control**: Project limits are enforced based on subscription tier
+
+<Note>
+Your Autumn customer ID is automatically linked to your Stack Auth user ID for seamless billing management.
+</Note>
+
+## Billing Flow
+
+The billing system follows this flow:
+
+```mermaid
+sequenceDiagram
+    participant User
+    participant Frontend
+    participant API
+    participant Autumn
+    participant Convex
+    
+    User->>Frontend: Select plan
+    Frontend->>API: POST /api/autumn/checkout
+    API->>Autumn: Create checkout session
+    Autumn-->>API: Checkout URL
+    API-->>Frontend: Return checkout URL
+    Frontend->>Autumn: Redirect to checkout
+    User->>Autumn: Complete payment
+    Autumn-->>Frontend: Redirect to success page
+    Frontend->>API: POST /api/autumn/sync
+    API->>Autumn: Get customer data
+    Autumn-->>API: Customer + subscription data
+    API->>Convex: Update subscription status
+    Convex-->>API: Confirmation
+    API-->>Frontend: Sync complete
+```
+
+### Key API Endpoints
+
+| Endpoint | Purpose | Location |
+|----------|---------|----------|
+| `/api/autumn/checkout` | Create Stripe checkout session | `src/app/api/autumn/checkout/route.ts:14` |
+| `/api/autumn/portal` | Open billing portal | `src/app/api/autumn/portal/route.ts:5` |
+| `/api/autumn/sync` | Sync subscription status | `src/app/api/autumn/sync/route.ts:84` |
+
+## Free vs Pro Tiers
+
+### Free Tier
+
+- **Projects**: 10 projects maximum
+- **Cost**: $0/month
+- **Status**: `free`
+- **Ideal for**: Personal projects, learning, experimentation
+
+```typescript
+// From convex/schema.ts:4
+export const FREE_PROJECT_LIMIT = 10;
+```
+
+### Pro Tiers
+
+Both Pro plans include:
+
+- **Projects**: Unlimited (`projectLimit: -1`)
+- **Trial period**: 7 days
+- **Subscription status**: `active` or `trialing`
+- **Ideal for**: Professional developers, teams, production projects
+
+<Note>
+During trial period, you get full Pro access with unlimited projects. The trial lasts 7 days from subscription start.
+</Note>
+
+## Subscription States
+
+Polaris tracks the following subscription states:
+
+| Status | Description | Project Access |
+|--------|-------------|----------------|
+| `free` | Free tier user | 10 projects |
+| `trialing` | In 7-day trial period | Unlimited |
+| `active` | Active paid subscription | Unlimited |
+| `past_due` | Payment failed, grace period | Unlimited |
+| `paused` | Subscription paused | 10 projects |
+| `canceled` | Subscription canceled | 10 projects |
+
+<Note>
+Subscription status is defined in `convex/schema.ts:13-21` and automatically synced from Autumn.
+</Note>
+
+## Environment Configuration
+
+To enable billing, configure these environment variables:
+
+```env
+# Autumn credentials
+AUTUMN_SECRET_KEY=sk_...
+AUTUMN_API_URL=https://api.autumn.sh  # Optional, defaults to production
+
+# Product IDs from Autumn dashboard
+NEXT_PUBLIC_AUTUMN_PRO_MONTHLY_PRODUCT_ID=prod_...
+NEXT_PUBLIC_AUTUMN_PRO_YEARLY_PRODUCT_ID=prod_...
+
+# Return URLs
+NEXT_PUBLIC_APP_URL=https://your-domain.com
+```
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="View Plans" icon="layer-group" href="/billing/plans">
+    Compare features and pricing across all tiers
+  </Card>
+  <Card title="Manage Subscription" icon="gear" href="/billing/management">
+    Learn how to upgrade, downgrade, and manage billing
+  </Card>
+</CardGroup>

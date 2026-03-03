@@ -1,0 +1,269 @@
+---
+title: Code Editor
+description: Professional code editing powered by CodeMirror 6 with advanced features and customizations
+---
+
+## Overview
+
+Polaris IDE features a powerful code editor built on **CodeMirror 6**, providing a modern, performant editing experience with syntax highlighting, intelligent code completion, and AI-powered assistance.
+
+<CardGroup cols={2}>
+  <Card title="Multi-Language Support" icon="code">
+    Syntax highlighting for JavaScript, TypeScript, HTML, CSS, JSON, Markdown, and Python
+  </Card>
+  <Card title="AI-Powered" icon="sparkles">
+    Inline suggestions and quick editing with natural language commands
+  </Card>
+  <Card title="Smart Features" icon="brain">
+    Auto-completion, bracket matching, code folding, and multi-cursor editing
+  </Card>
+  <Card title="Customizable" icon="sliders">
+    Minimap, line numbers, indentation markers, and custom themes
+  </Card>
+</CardGroup>
+
+## Language Support
+
+The editor automatically detects file types and applies appropriate syntax highlighting based on file extensions:
+
+<Accordion title="Supported Languages">
+  | Language | Extensions | Features |
+  |----------|------------|----------|
+  | **JavaScript** | `.js` | Full ES6+ syntax support |
+  | **JSX** | `.jsx` | React component syntax |
+  | **TypeScript** | `.ts` | Type annotations and interfaces |
+  | **TSX** | `.tsx` | TypeScript with JSX |
+  | **HTML** | `.html` | Tag completion and validation |
+  | **CSS** | `.css` | Property suggestions |
+  | **JSON** | `.json` | Automatic formatting |
+  | **Markdown** | `.md`, `.mdx` | Live preview support |
+  | **Python** | `.py` | Indentation-aware editing |
+</Accordion>
+
+The language detection is powered by the `getLanguageExtension()` function:
+
+```typescript
+// Automatic language detection from filename
+import { javascript } from "@codemirror/lang-javascript";
+import { html } from "@codemirror/lang-html";
+import { css } from "@codemirror/lang-css";
+
+const ext = filename.split(".").pop()?.toLowerCase();
+switch(ext) {
+  case "tsx":
+    return javascript({ typescript: true, jsx: true });
+  case "html":
+    return html();
+  // ... more languages
+}
+```
+
+## Core Features
+
+### Line Numbers & Gutters
+
+The editor displays line numbers and interactive gutters for code folding:
+
+<Info>
+  Click the chevron icons in the gutter to fold/unfold code blocks, functions, and objects.
+</Info>
+
+### Code Folding
+
+Collapse code sections to focus on what matters:
+
+- **Functions and methods**
+- **Object literals and arrays**
+- **Import/export blocks**
+- **HTML/JSX elements**
+
+### Multi-Cursor Editing
+
+Polaris supports multiple cursors for efficient batch editing:
+
+<Tip>
+  Hold **Alt/Option** and click to place additional cursors, or use **Cmd/Ctrl + D** to select the next occurrence of the current selection.
+</Tip>
+
+### Bracket Matching
+
+Automatically highlights matching brackets, braces, and parentheses as you type:
+
+```typescript
+function example() {
+  const data = { name: "Polaris" };
+  //             ^                ^
+  //         Automatically highlighted
+}
+```
+
+### Auto-Completion
+
+Intelligent code completion suggests:
+- Variable and function names
+- Language keywords
+- Imported modules
+- HTML tags and attributes
+- CSS properties
+
+## Advanced Features
+
+### Minimap
+
+Get a bird's-eye view of your code with the integrated minimap powered by `@replit/codemirror-minimap`:
+
+<Card title="Minimap Navigation" icon="map">
+  The minimap appears on the right side of the editor, showing a zoomed-out view of your entire file for quick navigation.
+</Card>
+
+### Indentation Markers
+
+Visual guides show indentation levels using `@replit/codemirror-indentation-markers`, making nested code easier to read.
+
+### Syntax Highlighting
+
+The editor uses the **One Dark** theme with custom styling:
+
+```typescript
+import { oneDark } from "@codemirror/theme-one-dark";
+import { customTheme } from "../extensions/theme";
+
+// Custom font configuration
+const customTheme = EditorView.theme({
+  ".cm-content": {
+    fontFamily: "var(--font-plex-mono), monospace",
+    fontSize: "14px",
+  },
+});
+```
+
+<Note>
+  The editor uses **IBM Plex Mono** as the default monospace font for optimal code readability.
+</Note>
+
+## Keyboard Shortcuts
+
+### Essential Shortcuts
+
+| Shortcut | Action |
+|----------|--------|
+| **Tab** | Indent selection or accept AI suggestion |
+| **Cmd/Ctrl + Z** | Undo |
+| **Cmd/Ctrl + Shift + Z** | Redo |
+| **Cmd/Ctrl + /** | Toggle line comment |
+| **Cmd/Ctrl + F** | Search in file |
+| **Cmd/Ctrl + K** | Quick edit with AI (when text is selected) |
+
+### Selection Shortcuts
+
+| Shortcut | Action |
+|----------|--------|
+| **Cmd/Ctrl + D** | Select next occurrence |
+| **Cmd/Ctrl + A** | Select all |
+| **Alt/Option + Click** | Add cursor at position |
+
+### Code Folding Shortcuts
+
+| Shortcut | Action |
+|----------|--------|
+| **Cmd/Ctrl + Shift + [** | Fold code block |
+| **Cmd/Ctrl + Shift + ]** | Unfold code block |
+
+## Editor Extensions
+
+Polaris extends CodeMirror with custom extensions:
+
+<CardGroup cols={2}>
+  <Card title="AI Suggestions" icon="wand-magic-sparkles">
+    Real-time code suggestions powered by AI as you type
+  </Card>
+  <Card title="Quick Edit" icon="bolt">
+    Edit code with natural language using Cmd+K
+  </Card>
+  <Card title="Selection Tooltip" icon="cursor">
+    Contextual actions when you select code
+  </Card>
+  <Card title="Custom Setup" icon="wrench">
+    Pre-configured with optimal settings for web development
+  </Card>
+</CardGroup>
+
+### Custom Setup Extension
+
+The editor comes pre-configured with:
+
+```typescript
+import { customSetup } from "../extensions/custom-setup";
+
+// Includes:
+// - Line numbers and active line highlighting
+// - Code folding with custom icons
+// - Bracket matching and auto-closing
+// - Auto-completion with Tab key
+// - Multiple cursors support
+// - Search and replace
+```
+
+## Auto-Save
+
+Polaris automatically saves your changes with a **1.5-second debounce** to prevent excessive updates:
+
+<Accordion title="How Auto-Save Works">
+  1. You make changes to a file
+  2. The editor waits 1500ms for additional changes
+  3. If no new changes occur, the file is saved to the database
+  4. Changes sync in real-time across all open sessions
+
+  ```typescript
+  const DEBOUNCE_MS = 1500;
+
+  onChange={(content: string) => {
+    if (timeoutRef.current) {
+      clearTimeout(timeoutRef.current);
+    }
+
+    timeoutRef.current = setTimeout(() => {
+      updateFile({ id: activeFile._id, content });
+    }, DEBOUNCE_MS);
+  }}
+  ```
+</Accordion>
+
+<Tip>
+  You'll never lose work - all changes are automatically saved and synced to the cloud.
+</Tip>
+
+## Scrollbar Customization
+
+The editor features custom-styled scrollbars that match the dark theme:
+
+```typescript
+".cm-scroller": {
+  scrollbarWidth: "thin",
+  scrollbarColor: "#3f3f46 transparent",
+}
+```
+
+## Performance
+
+CodeMirror 6 provides excellent performance even with large files:
+
+- **Lazy rendering** - Only visible lines are rendered
+- **Incremental parsing** - Syntax highlighting updates incrementally
+- **Optimized updates** - Minimal DOM manipulation
+- **Virtual scrolling** - Smooth scrolling through thousands of lines
+
+<Note>
+  The editor is optimized for files up to 10,000 lines. For larger files, some features may be automatically disabled for performance.
+</Note>
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="AI Assistance" icon="robot" href="/features/ai-assistance">
+    Learn about AI-powered code suggestions and editing
+  </Card>
+  <Card title="File Management" icon="folder" href="/features/file-management">
+    Manage your project files and folders
+  </Card>
+</CardGroup>

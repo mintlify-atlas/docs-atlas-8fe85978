@@ -1,0 +1,269 @@
+---
+title: Quick edit
+description: Transform code with natural language using Cmd+K
+---
+
+## Overview
+
+Quick Edit is Polaris IDE's powerful **Cmd+K** feature that lets you transform selected code using natural language instructions. Instead of manually editing code, describe what you want to change and let AI do the heavy lifting.
+
+## How to use quick edit
+
+<Steps>
+  <Step title="Select code">
+    Highlight the code you want to modify in the editor.
+  </Step>
+  
+  <Step title="Press Cmd+K">
+    The quick edit dialog appears with your selection ready for transformation.
+  </Step>
+  
+  <Step title="Enter instruction">
+    Type a natural language instruction describing the change you want.
+  </Step>
+  
+  <Step title="Apply changes">
+    Review the AI-generated transformation and accept or reject it.
+  </Step>
+</Steps>
+
+<Info>
+Quick Edit maintains the **same indentation level** as your original code, ensuring consistent formatting.
+</Info>
+
+## Natural language instructions
+
+You can use conversational instructions to modify your code:
+
+<CodeGroup>
+```typescript Add error handling
+// Instruction: "Add try-catch error handling"
+
+// Before:
+const data = await fetch('/api/users').then(r => r.json())
+
+// After:
+try {
+  const data = await fetch('/api/users').then(r => r.json())
+} catch (error) {
+  console.error('Failed to fetch users:', error)
+}
+```
+
+```typescript Convert to async/await
+// Instruction: "Convert to async/await"
+
+// Before:
+function getUser(id) {
+  return fetch(`/api/users/${id}`)
+    .then(r => r.json())
+    .then(data => data.user)
+}
+
+// After:
+async function getUser(id) {
+  const response = await fetch(`/api/users/${id}`)
+  const data = await response.json()
+  return data.user
+}
+```
+
+```typescript Add TypeScript types
+// Instruction: "Add proper TypeScript types"
+
+// Before:
+function greet(name) {
+  return `Hello, ${name}!`
+}
+
+// After:
+function greet(name: string): string {
+  return `Hello, ${name}!`
+}
+```
+</CodeGroup>
+
+## Code transformation examples
+
+Quick Edit can handle a wide variety of transformations:
+
+### Refactoring
+- "Extract this into a separate function"
+- "Convert class component to functional component"
+- "Split this function into smaller helper functions"
+
+### Type safety
+- "Add TypeScript types and interfaces"
+- "Make this type-safe with proper generics"
+- "Add JSDoc comments with type annotations"
+
+### Error handling
+- "Add error handling with try-catch"
+- "Add input validation"
+- "Handle edge cases for null and undefined"
+
+### Optimization
+- "Optimize this loop for performance"
+- "Memoize this function using useMemo"
+- "Convert to early return pattern"
+
+### Documentation
+- "Add JSDoc comments"
+- "Add inline comments explaining the logic"
+- "Document parameters and return values"
+
+## Selection tooltip integration
+
+When you select code in the editor, Polaris shows a **floating toolbar** with quick actions:
+
+- **Cmd+K** icon - Opens quick edit dialog
+- **Copy** - Copies selection to clipboard
+- **Cut** - Cuts selection
+- **Paste** - Pastes from clipboard
+
+<Note>
+The selection tooltip appears **automatically** when you highlight code, making quick edit always one click away.
+</Note>
+
+## Documentation scraping with Firecrawl
+
+Quick Edit integrates **Firecrawl** to enhance transformations with documentation context. When your instruction includes a URL, Polaris:
+
+<Steps>
+  <Step title="Detects URLs">
+    Scans your instruction for HTTP/HTTPS URLs using regex pattern matching.
+  </Step>
+  
+  <Step title="Scrapes documentation">
+    Uses Firecrawl to convert the URL content to markdown format.
+  </Step>
+  
+  <Step title="Includes context">
+    Adds the scraped documentation to the AI prompt for more accurate transformations.
+  </Step>
+</Steps>
+
+### Example with documentation URL
+
+```typescript
+// Instruction: "Implement authentication using https://docs.example.com/auth"
+
+// The AI will:
+// 1. Scrape the auth documentation from the URL
+// 2. Use it as context to generate the implementation
+// 3. Follow the patterns and best practices from the docs
+```
+
+<CodeGroup>
+```typescript URL detection
+// URLs are automatically detected using regex:
+const URL_REGEX = /https?:\/\/[^\s)>\]]+/g
+
+// Matches:
+// - http://example.com
+// - https://docs.api.com/reference
+// - Multiple URLs in one instruction
+```
+
+```typescript Documentation context
+// Scraped docs are added to the prompt:
+<documentation>
+  <doc url="https://docs.example.com/auth">
+    # Authentication Guide
+    Use JWT tokens for authentication...
+  </doc>
+</documentation>
+```
+</CodeGroup>
+
+## API implementation
+
+The quick edit endpoint is located at `/api/quick-edit`:
+
+<CodeGroup>
+```typescript Request format
+POST /api/quick-edit
+
+{
+  "selectedCode": "function add(a, b) { return a + b }",
+  "fullCode": "// Full file content for context",
+  "instruction": "Add TypeScript types and JSDoc"
+}
+```
+
+```typescript Response format
+{
+  "editedCode": "/**\n * Adds two numbers\n */\nfunction add(a: number, b: number): number {\n  return a + b\n}"
+}
+```
+
+```typescript With documentation scraping
+POST /api/quick-edit
+
+{
+  "selectedCode": "const user = { name: 'John' }",
+  "fullCode": "...",
+  "instruction": "Add validation using https://zod.dev"
+}
+
+// Response includes Zod patterns from documentation
+{
+  "editedCode": "import { z } from 'zod'\n\nconst userSchema = z.object({ name: z.string() })\nconst user = userSchema.parse({ name: 'John' })"
+}
+```
+</CodeGroup>
+
+## Configuration
+
+Quick edit uses these AI generation parameters:
+
+- **Temperature**: `0.7` (balanced creativity)
+- **Max tokens**: `2000` (allows larger transformations)
+- **Context**: Selected code + full file + scraped documentation
+
+## Prompt structure
+
+The quick edit prompt is carefully designed to ensure accurate transformations:
+
+```typescript
+You are a code editing assistant. Edit the selected code based on the user's instruction.
+
+<context>
+  <selected_code>{selectedCode}</selected_code>
+  <full_code_context>{fullCode}</full_code_context>
+</context>
+
+{documentation}
+
+<instruction>{instruction}</instruction>
+
+<instructions>
+  - Return ONLY the edited version of the selected code
+  - Maintain the same indentation level as the original
+  - Do not include explanations or comments unless requested
+  - If the instruction is unclear, return the original code unchanged
+</instructions>
+```
+
+<Warning>
+Quick Edit returns the **original code unchanged** if the instruction cannot be applied or is unclear.
+</Warning>
+
+## Error handling
+
+The quick edit system handles errors gracefully:
+
+- **Invalid instruction** - Returns original code
+- **Authentication failure** - Returns 403 Unauthorized
+- **Missing parameters** - Returns 400 Bad Request with clear error message
+- **AI generation failure** - Returns 500 with error details
+- **Documentation scraping failure** - Continues without documentation context
+
+## Source code reference
+
+Implementation details:
+
+- API route: `src/app/api/quick-edit/route.ts:42`
+- Firecrawl integration: `src/app/api/quick-edit/route.ts:71`
+- URL detection regex: `src/app/api/quick-edit/route.ts:16`
+- AI provider: `src/lib/ai-providers.ts:6`

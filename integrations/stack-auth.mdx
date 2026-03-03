@@ -1,0 +1,612 @@
+---
+title: Stack Auth Integration
+description: Modern authentication for Polaris IDE with OAuth, session management, and M2M authentication for desktop apps
+icon: lock
+---
+
+## Overview
+
+Polaris IDE uses [Stack Auth](https://stack-auth.com) for authentication, providing a complete auth solution with pre-built UI components, OAuth integrations, and machine-to-machine (M2M) authentication for the desktop app.
+
+<Note>
+  Polaris IDE migrated from Clerk to Stack Auth for better Convex integration and first-class Electron support.
+</Note>
+
+## Features
+
+<CardGroup cols={2}>
+  <Card title="Pre-built UI" icon="palette">
+    Beautiful, customizable sign-in and sign-up pages with no code required
+  </Card>
+  
+  <Card title="OAuth Providers" icon="github">
+    GitHub, Google, and other OAuth providers supported out of the box
+  </Card>
+  
+  <Card title="Convex Integration" icon="database">
+    Seamless JWT authentication with Convex real-time database
+  </Card>
+  
+  <Card title="M2M Authentication" icon="desktop">
+    Machine-to-machine auth for Electron desktop app
+  </Card>
+  
+  <Card title="Session Management" icon="clock">
+    Secure cookie-based sessions with automatic refresh
+  </Card>
+  
+  <Card title="User Management" icon="users">
+    Built-in user profiles and account settings
+  </Card>
+</CardGroup>
+
+## Setup
+
+### Create Stack Auth Project
+
+<Steps>
+  <Step title="Sign up for Stack Auth">
+    Go to [https://app.stack-auth.com](https://app.stack-auth.com) and create an account.
+  </Step>
+  
+  <Step title="Create a New Project">
+    Click "New Project" and enter your project details:
+    - **Project Name:** Polaris IDE
+    - **Environment:** Development (create production later)
+  </Step>
+  
+  <Step title="Copy Credentials">
+    From the project dashboard, copy:
+    - **Project ID**
+    - **Publishable Client Key**
+    - **Secret Server Key**
+  </Step>
+  
+  <Step title="Configure OAuth Providers">
+    Enable OAuth providers (optional):
+    1. Go to "Authentication" > "OAuth Providers"
+    2. Enable GitHub, Google, or others
+    3. Follow provider-specific setup instructions
+  </Step>
+</Steps>
+
+### Environment Variables
+
+Add Stack Auth credentials to `.env.local`:
+
+```bash
+# Stack Auth
+NEXT_PUBLIC_STACK_PROJECT_ID=your_project_id
+NEXT_PUBLIC_STACK_PUBLISHABLE_CLIENT_KEY=your_publishable_key
+STACK_SECRET_SERVER_KEY=your_secret_key
+```
+
+<Warning>
+  Never commit `STACK_SECRET_SERVER_KEY` to version control. Keep it in `.env.local` (gitignored).
+</Warning>
+
+## Client-Side Setup
+
+Stack Auth client configuration (`stack/client.ts:8`):
+
+```typescript
+import { StackClientApp } from "@stackframe/stack";
+
+export const stackClientApp = new StackClientApp({
+  projectId: process.env.NEXT_PUBLIC_STACK_PROJECT_ID!,
+  publishableClientKey: process.env.NEXT_PUBLIC_STACK_PUBLISHABLE_CLIENT_KEY!,
+  tokenStore: "nextjs-cookie",
+  urls: {
+    signIn: "/handler/sign-in",
+    signUp: "/handler/sign-up",
+    afterSignIn: "/",
+    afterSignUp: "/",
+    accountSettings: "/handler/account-settings",
+  },
+});
+```
+
+### Provider Setup
+
+Wrap your app with the Stack provider (`src/components/providers.tsx`):
+
+```typescript
+import { StackProvider } from "@stackframe/stack";
+import { stackClientApp } from "@/stack/client";
+
+export function Providers({ children }: { children: React.ReactNode }) {
+  return (
+    <StackProvider app={stackClientApp}>
+      {children}
+    </StackProvider>
+  );
+}
+```
+
+### Get Current User
+
+Access the authenticated user in client components:
+
+```typescript
+import { useUser } from "@stackframe/stack";
+
+function MyComponent() {
+  const user = useUser();
+  
+  if (!user) {
+    return <div>Not authenticated</div>;
+  }
+  
+  return (
+    <div>
+      <p>Welcome, {user.displayName}!</p>
+      <p>Email: {user.primaryEmail}</p>
+    </div>
+  );
+}
+```
+
+## Server-Side Setup
+
+Stack Auth server configuration (`stack/server.ts:4`):
+
+```typescript
+import "server-only";
+import { StackServerApp } from "@stackframe/stack";
+
+export const stackServerApp = new StackServerApp({
+  tokenStore: "nextjs-cookie",
+  urls: {
+    signIn: "/handler/sign-in",
+    signUp: "/handler/sign-up",
+    afterSignIn: "/",
+    afterSignUp: "/",
+    accountSettings: "/handler/account-settings",
+  },
+});
+```
+
+### API Route Authentication
+
+Protect API routes using the `requireAuth` helper (`src/lib/stack-auth-api.ts`):
+
+```typescript
+import { requireAuth } from "@/lib/stack-auth-api";
+
+export async function POST(request: Request) {
+  const { user, userId, getToken, response } = await requireAuth();
+  
+  if (!user) {
+    return response; // Returns 401 Unauthorized
+  }
+  
+  // User is authenticated, proceed with logic
+  const convexToken = await getToken();
+  
+  // Use convexToken to authenticate with Convex
+}
+```
+
+### Get User in Server Components
+
+Access the current user in server components:
+
+```typescript
+import { stackServerApp } from "@/stack/server";
+
+export default async function ServerComponent() {
+  const user = await stackServerApp.getUser();
+  
+  if (!user) {
+    redirect("/handler/sign-in");
+  }
+  
+  return <div>Hello, {user.displayName}!</div>;
+}
+```
+
+## Authentication Flow
+
+### Sign In
+
+Stack Auth provides a pre-built sign-in page at `/handler/sign-in`:
+
+```typescript
+// src/app/handler/[...stack]/page.tsx
+import { StackHandler } from "@stackframe/stack";
+import { stackServerApp } from "@/stack/server";
+
+export default function Handler(props: any) {
+  return <StackHandler fullPage app={stackServerApp} {...props} />;
+}
+```
+
+This renders:
+- Email/password sign-in form
+- OAuth provider buttons (if configured)
+- "Forgot password" link
+- "Sign up" link
+
+### Sign Up
+
+Similarly, `/handler/sign-up` provides a registration form:
+
+- Email/password registration
+- OAuth provider buttons
+- Email verification (if enabled)
+- Automatic redirect after signup
+
+### Account Settings
+
+Users can manage their account at `/handler/account-settings`:
+
+- Update profile information
+- Change password
+- Manage connected OAuth accounts
+- Delete account
+
+## Convex Integration
+
+Stack Auth integrates seamlessly with Convex for real-time database access.
+
+### Convex Auth Configuration
+
+Configure Convex to accept Stack Auth JWTs (`convex/auth.config.ts:3`):
+
+```typescript
+import { getConvexProvidersConfig } from "@stackframe/stack";
+
+export default {
+  providers: getConvexProvidersConfig({
+    projectId: process.env.NEXT_PUBLIC_STACK_PROJECT_ID || "",
+  }),
+};
+```
+
+### Client-Side Convex Setup
+
+Provide Convex authentication using Stack tokens:
+
+```typescript
+import { ConvexProvider } from "convex/react";
+import { stackClientApp } from "@/stack/client";
+
+const convex = new ConvexReactClient(process.env.NEXT_PUBLIC_CONVEX_URL!);
+convex.setAuth(stackClientApp.getConvexClientAuth());
+
+export function Providers({ children }: { children: React.ReactNode }) {
+  return (
+    <StackProvider app={stackClientApp}>
+      <ConvexProvider client={convex}>
+        {children}
+      </ConvexProvider>
+    </StackProvider>
+  );
+}
+```
+
+### Verify Authentication in Convex
+
+Validate users in Convex queries and mutations (`convex/auth.ts`):
+
+```typescript
+import { QueryCtx, MutationCtx } from "./_generated/server";
+
+export async function verifyAuth(ctx: QueryCtx | MutationCtx) {
+  const identity = await ctx.auth.getUserIdentity();
+  
+  if (!identity) {
+    throw new Error("Unauthenticated");
+  }
+  
+  return identity;
+}
+```
+
+Use in queries/mutations:
+
+```typescript
+export const getProjects = query({
+  handler: async (ctx) => {
+    const identity = await verifyAuth(ctx);
+    const userId = identity.subject; // Stack Auth user ID
+    
+    return await ctx.db
+      .query("projects")
+      .withIndex("by_owner", (q) => q.eq("ownerId", userId))
+      .collect();
+  },
+});
+```
+
+## User Management
+
+### User Schema
+
+Convex user records (`convex/schema.ts:8`):
+
+```typescript
+users: defineTable({
+  stackUserId: v.string(),  // Stack Auth user ID
+  email: v.string(),
+  autumnCustomerId: v.optional(v.string()),
+  subscriptionStatus: v.optional(
+    v.union(
+      v.literal("free"),
+      v.literal("trialing"),
+      v.literal("active"),
+      v.literal("paused"),
+      v.literal("canceled"),
+      v.literal("past_due")
+    )
+  ),
+  subscriptionTier: v.optional(
+    v.union(
+      v.literal("free"),
+      v.literal("pro_monthly"),
+      v.literal("pro_yearly")
+    )
+  ),
+  projectLimit: v.number(),
+  createdAt: v.number(),
+  updatedAt: v.number(),
+})
+  .index("by_stack_user", ["stackUserId"])
+```
+
+### Create or Get User
+
+Automatically create user records on first sign-in (`convex/users.ts:19`):
+
+```typescript
+export const getOrCreateUser = mutation({
+  args: {},
+  handler: async (ctx) => {
+    const identity = await verifyAuth(ctx);
+    const stackUserId = identity.subject;
+    const email = identity.email || '';
+    
+    const existingUser = await ctx.db
+      .query('users')
+      .withIndex('by_stack_user', (q) => q.eq('stackUserId', stackUserId))
+      .first();
+    
+    if (existingUser) {
+      return existingUser;
+    }
+    
+    // Create new user with free tier
+    const userId = await ctx.db.insert('users', {
+      stackUserId,
+      email,
+      subscriptionStatus: 'free',
+      subscriptionTier: 'free',
+      projectLimit: 10,
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+    });
+    
+    return await ctx.db.get(userId);
+  },
+});
+```
+
+## Desktop App Authentication (M2M)
+
+The Electron desktop app uses machine-to-machine (M2M) authentication for server-side operations.
+
+### M2M Token Generation
+
+Generate M2M tokens using the Stack Auth API (`src/lib/electron/stack-auth.ts`):
+
+```typescript
+import { stackServerApp } from "@/stack/server";
+
+export async function getStackM2MToken(): Promise<string> {
+  const token = await stackServerApp.getServerToken();
+  return token;
+}
+```
+
+### Token Storage
+
+Tokens are stored securely using `electron-store`:
+
+```typescript
+import Store from 'electron-store';
+
+const store = new Store();
+
+export function storeAuthToken(token: string, expiresAt: number) {
+  store.set('auth', {
+    token,
+    expiresAt,
+  });
+}
+
+export function getStoredAuthToken(): { token: string; expiresAt: number } | null {
+  return store.get('auth') as any;
+}
+
+export function clearAuthToken() {
+  store.delete('auth');
+}
+```
+
+### Token Refresh
+
+Automatically refresh expired tokens:
+
+```typescript
+export async function getConvexAuthForElectron(): Promise<string> {
+  const stored = getStoredAuthToken();
+  
+  if (stored && stored.expiresAt > Date.now()) {
+    return stored.token;
+  }
+  
+  // Token expired or missing, get new one
+  const newToken = await getStackM2MToken();
+  const expiresAt = Date.now() + (24 * 60 * 60 * 1000); // 24 hours
+  
+  storeAuthToken(newToken, expiresAt);
+  return newToken;
+}
+```
+
+## Migration from Clerk
+
+Polaris IDE previously used Clerk for authentication. The migration to Stack Auth is documented in `STACK_AUTH_MIGRATION_SUMMARY.md`.
+
+### Key Changes
+
+<Tabs>
+  <Tab title="Provider">
+    **Before (Clerk):**
+    ```typescript
+    import { ClerkProvider } from "@clerk/nextjs";
+    
+    <ClerkProvider>
+      {children}
+    </ClerkProvider>
+    ```
+    
+    **After (Stack Auth):**
+    ```typescript
+    import { StackProvider } from "@stackframe/stack";
+    
+    <StackProvider app={stackClientApp}>
+      {children}
+    </StackProvider>
+    ```
+  </Tab>
+  
+  <Tab title="API Auth">
+    **Before (Clerk):**
+    ```typescript
+    import { auth } from "@clerk/nextjs/server";
+    
+    const { userId } = await auth();
+    ```
+    
+    **After (Stack Auth):**
+    ```typescript
+    import { requireAuth } from "@/lib/stack-auth-api";
+    
+    const { userId } = await requireAuth();
+    ```
+  </Tab>
+  
+  <Tab title="User ID">
+    **Before (Clerk):**
+    ```typescript
+    // Database field: clerkId
+    const userId = identity.subject; // Clerk user ID
+    ```
+    
+    **After (Stack Auth):**
+    ```typescript
+    // Database field: stackUserId
+    const userId = identity.subject; // Stack user ID
+    ```
+  </Tab>
+</Tabs>
+
+### Backward Compatibility
+
+The schema includes both `stackUserId` and `clerkId` fields during the migration period:
+
+```typescript
+users: defineTable({
+  stackUserId: v.string(),           // NEW - Stack Auth
+  clerkId: v.optional(v.string()),   // LEGACY - Clerk
+  // ...
+})
+  .index("by_stack_user", ["stackUserId"])
+  .index("by_clerk", ["clerkId"])  // Kept for migration
+```
+
+## Security Features
+
+<AccordionGroup>
+  <Accordion title="Cookie-based Sessions">
+    Stack Auth uses secure, HTTP-only cookies for session management:
+    - **SameSite:** Strict
+    - **Secure:** HTTPS only (production)
+    - **HttpOnly:** JavaScript cannot access
+  </Accordion>
+  
+  <Accordion title="JWT Verification">
+    All JWTs are verified server-side before granting access:
+    - Signature validation
+    - Expiration checking
+    - Issuer verification
+  </Accordion>
+  
+  <Accordion title="Rate Limiting">
+    Stack Auth implements rate limiting on:
+    - Sign-in attempts
+    - Password reset requests
+    - Email verification sends
+  </Accordion>
+  
+  <Accordion title="CSRF Protection">
+    Cross-site request forgery protection is built-in:
+    - CSRF tokens for state-changing operations
+    - Origin validation
+  </Accordion>
+</AccordionGroup>
+
+## Troubleshooting
+
+<AccordionGroup>
+  <Accordion title="Environment Variables Missing">
+    **Issue:** Console error about missing Stack Auth environment variables
+    
+    **Solution:**
+    1. Ensure `.env.local` exists with all required variables
+    2. Restart the development server after adding variables
+    3. Check variable names match exactly (including `NEXT_PUBLIC_` prefix)
+  </Accordion>
+  
+  <Accordion title="Unauthenticated Error in Convex">
+    **Issue:** Convex queries/mutations fail with "Unauthenticated"
+    
+    **Solution:**
+    1. Verify `convex/auth.config.ts` is correctly configured
+    2. Check Convex client has auth set: `convex.setAuth(...)`
+    3. Ensure user is signed in (check with `useUser()` hook)
+    4. Verify Stack Auth project ID matches in all configs
+  </Accordion>
+  
+  <Accordion title="Redirect Loop">
+    **Issue:** Infinite redirect between sign-in page and protected routes
+    
+    **Solution:**
+    1. Check that authentication URLs are correct in Stack config
+    2. Verify middleware is not blocking auth handler routes
+    3. Clear browser cookies and try again
+  </Accordion>
+  
+  <Accordion title="Desktop App Auth Fails">
+    **Issue:** Electron app cannot authenticate with Convex
+    
+    **Solution:**
+    1. Verify `STACK_SECRET_SERVER_KEY` is set
+    2. Check M2M token generation is working
+    3. Ensure electron-store can write to disk
+    4. Check logs in `~/Library/Logs/Polaris IDE/` (macOS)
+  </Accordion>
+</AccordionGroup>
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Convex Integration" icon="database" href="/integrations/convex">
+    Learn how Convex stores and syncs data
+  </Card>
+  
+  <Card title="GitHub Integration" icon="github" href="/integrations/github">
+    Import and export projects to GitHub
+  </Card>
+</CardGroup>
