@@ -1,0 +1,154 @@
+{
+  "projectType": "saas",
+  "projectName": "Polaris IDE",
+  "projectDescription": "A cloud-based IDE with AI-powered code editing, real-time collaboration, and in-browser execution.",
+  "theme": "aspen",
+  "primaryColor": "#6366f1",
+  "lightColor": "#818cf8",
+  "darkColor": "#4f46e5",
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Documentation",
+        "groups": [
+          {
+            "group": "Getting Started",
+            "pages": [
+              "introduction",
+              "quickstart",
+              "installation"
+            ]
+          },
+          {
+            "group": "Core Features",
+            "pages": [
+              "features/code-editor",
+              "features/ai-assistance",
+              "features/file-management",
+              "features/real-time-collaboration",
+              "features/webcontainer-execution"
+            ]
+          },
+          {
+            "group": "AI Features",
+            "pages": [
+              "ai/code-suggestions",
+              "ai/quick-edit",
+              "ai/conversations",
+              "ai/agent-tools"
+            ]
+          },
+          {
+            "group": "Desktop App",
+            "pages": [
+              "desktop/overview",
+              "desktop/installation",
+              "desktop/features"
+            ]
+          },
+          {
+            "group": "Integrations",
+            "pages": [
+              "integrations/github",
+              "integrations/stack-auth",
+              "integrations/convex"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "API Reference",
+        "groups": [
+          {
+            "group": "Overview",
+            "pages": [
+              "api/overview",
+              "api/authentication"
+            ]
+          },
+          {
+            "group": "Endpoints",
+            "pages": [
+              "api/projects",
+              "api/files",
+              "api/messages",
+              "api/suggestions"
+            ]
+          },
+          {
+            "group": "Convex Schema",
+            "pages": [
+              "api/database/schema",
+              "api/database/users",
+              "api/database/projects",
+              "api/database/files"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "Guides",
+        "groups": [
+          {
+            "group": "Development",
+            "pages": [
+              "guides/setup",
+              "guides/architecture",
+              "guides/contributing"
+            ]
+          },
+          {
+            "group": "Deployment",
+            "pages": [
+              "guides/deployment/web",
+              "guides/deployment/electron"
+            ]
+          },
+          {
+            "group": "Advanced",
+            "pages": [
+              "guides/custom-extensions",
+              "guides/background-jobs",
+              "guides/error-tracking"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "Billing",
+        "groups": [
+          {
+            "group": "Subscription",
+            "pages": [
+              "billing/overview",
+              "billing/plans",
+              "billing/management"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "Real-time collaborative code editing with CodeMirror 6",
+    "AI-powered code suggestions and quick edit (Cmd+K)",
+    "Conversation-based AI assistant with tool calling",
+    "In-browser code execution via WebContainer API",
+    "GitHub import and export integration",
+    "Multi-file project management with file explorer",
+    "Desktop application via Electron",
+    "Subscription-based access with tiered plans"
+  ],
+  "publicApiSurface": [
+    "POST /api/messages - Send AI chat messages",
+    "POST /api/suggestion - Get AI code suggestions",
+    "POST /api/quick-edit - Quick edit code with AI",
+    "POST /api/projects/[projectId]/import - Import from GitHub",
+    "POST /api/projects/[projectId]/export - Export to GitHub",
+    "POST /api/autumn/checkout - Create checkout session",
+    "POST /api/autumn/portal - Access billing portal",
+    "projects.createProject() - Convex mutation",
+    "files.getFiles() - Convex query",
+    "conversations.createConversation() - Convex mutation"
+  ]
+}
